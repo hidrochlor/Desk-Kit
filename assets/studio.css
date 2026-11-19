@@ -493,6 +493,45 @@ html.wp-toolbar {
 	font: 12px ui-monospace, Consolas, monospace;
 }
 
+/* Styles locked until the section has a class. */
+.ds-slot__body {
+	position: relative;
+}
+
+.ds-slot__lock {
+	position: absolute;
+	inset: 0;
+	z-index: 5;
+	display: grid;
+	padding: 16px;
+	background: rgba( 21, 21, 24, 0.82 );
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.5;
+	text-align: center;
+	place-items: center;
+}
+
+/* Suggestions while typing SCSS: match the dark editor. */
+.CodeMirror-hints {
+	z-index: 100000;
+	border: 1px solid var(--line, #2e2e35);
+	border-radius: 6px;
+	background: #1c1c20;
+	box-shadow: 0 6px 20px rgba( 0, 0, 0, 0.4 );
+	font: 12px ui-monospace, Consolas, monospace;
+}
+
+.CodeMirror-hint {
+	padding: 2px 8px;
+	color: #dcdce1;
+}
+
+li.CodeMirror-hint-active {
+	background: #8b6cf0;
+	color: #fff;
+}
+
 /* Unsaved changes somewhere: a dot on the save icon. */
 #ds-save-all {
 	position: relative;

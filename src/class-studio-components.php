@@ -88,12 +88,13 @@ class Desk_Studio_Components {
 		}
 
 		// A bare section: no classes, no styles. Build the structure, name the rows, then Auto-BEM
-		// in Studio adds the classes (name, name__title, ...) and their empty rules here.
+		// in Studio adds the classes (name, name__title, ...) and their empty rules. Studio keeps
+		// the Styles pane locked until the section has a class.
 		$starts = array(
 			'html' => '<!-- wp:group {"tagName":"section"} -->' . "\n" .
 				'<section class="wp-block-group"></section>' . "\n" .
 				'<!-- /wp:group -->' . "\n",
-			'scss' => '// ' . $name . ": Auto-BEM in Studio adds the rules here.\n",
+			'scss' => '',
 			'js'   => '// ' . $name . "\n",
 		);
 

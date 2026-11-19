@@ -67,6 +67,8 @@
 			this.settings = options.settings;
 			this.onSaved = options.onSaved;
 			this.onChange = options.onChange || ( () => {} );
+			this.hints = options.hints || null; // ScssHints for SCSS files
+			this.lockMessage = '';
 
 			this.buffers = new Map(); // path -> { doc, text, mtime, dirty }
 			this.path = null;
@@ -226,6 +228,43 @@
 			this.showDirty();
 			this.setStatus( '' );
 			this.refresh();
+			this.applyLock();
+		}
+
+		// Read-only, with a message over the code (e.g. Styles before the section has a class).
+		lock( message ) {
+			this.lockMessage = message;
+			this.applyLock();
+		}
+
+		unlock() {
+			this.lockMessage = '';
+			this.applyLock();
+		}
+
+		applyLock() {
+			const locked = Boolean( this.lockMessage && this.path );
+			let note = this.host.querySelector( '.ds-slot__lock' );
+
+			if ( this.cm ) {
+				this.cm.setOption( 'readOnly', locked ? 'nocursor' : false );
+			}
+
+			if ( ! locked ) {
+				if ( note ) {
+					note.remove();
+				}
+
+				return;
+			}
+
+			if ( ! note ) {
+				note = document.createElement( 'div' );
+				note.className = 'ds-slot__lock';
+				this.host.append( note );
+			}
+
+			note.textContent = this.lockMessage;
 		}
 
 		// A new editor for this kind of file.
@@ -266,6 +305,11 @@
 			// Block HTML: hide WordPress's block markers, Studio looks after them.
 			if ( this.extension( path ) === 'html' ) {
 				this.markers = new ds.BlockMarkers( this.cm, ( message ) => this.setStatus( message, true ) );
+			}
+
+			// SCSS: suggestions for BEM elements, classes, tokens and CSS.
+			if ( this.extension( path ) === 'scss' && this.hints ) {
+				this.hints.attach( this.cm );
 			}
 		}
 

@@ -18,7 +18,11 @@
 			this.sidePanels = new ds.SidePanels( root, 'structure' );
 			this.watcher = new ds.Watcher( () => this.refresh() );
 
+			// Suggestions in the Styles pane: the open part's classes, design tokens, CSS.
+			this.hints = new ds.ScssHints( { classes: () => this.partClasses() } );
+
 			this.editors = new ds.EditorPanels( root, this.config, this.layout, {
+				hints: this.hints,
 				onSaved: ( path, compile ) => this.afterSave( path, compile ),
 				onHtmlChange: ( text ) => this.htmlChanged( text ),
 			} );
@@ -119,6 +123,7 @@
 				this.structure.showSoon( text, this.page.title );
 			} else if ( this.source.kind === 'part' ) {
 				this.structure.updatePartSoon( this.source.name, text );
+				this.updateStyleLock();
 			}
 		}
 
@@ -143,6 +148,7 @@
 
 			this.source = { kind: 'part', name: part.name };
 			this.editors.pane( 'scss' ).reportCompile( compile, '' );
+			this.updateStyleLock();
 			if ( highlight ) {
 				this.structure.highlightPart( part.name );
 			}
@@ -274,9 +280,43 @@
 
 			if ( hit ) {
 				this.picker.mark( this.structure.pathOf( hit.key ), false );
-				this.selectNode( hit );
+				await this.selectNode( hit );
 			} else {
 				this.picker.clear();
+			}
+
+			this.updateStyleLock();
+		}
+
+		// The open part's own classes (not WordPress's), in page order: its root class comes first.
+		partClasses() {
+			const part = this.source && this.source.kind === 'part' ? this.parts.find( this.source.name ) : null;
+			const html = this.editors.pane( 'html' );
+
+			if ( ! part || ! html.buffers.has( part.files.html ) ) {
+				return [];
+			}
+
+			const list = [];
+
+			for ( const match of html.valueOf( part.files.html ).matchAll( /\sclass="([^"]*)"/g ) ) {
+				ds.BlockSync.classOf( ' class="' + match[ 1 ] + '"' )
+					.split( ' ' )
+					.filter( ( cls ) => cls && ! list.includes( cls ) )
+					.forEach( ( cls ) => list.push( cls ) );
+			}
+
+			return list;
+		}
+
+		// A part without classes has nothing to style yet: the Styles pane stays locked until it has one.
+		updateStyleLock() {
+			const styles = this.editors.pane( 'scss' );
+
+			if ( this.source && this.source.kind === 'part' && ! this.partClasses().length ) {
+				styles.lock( 'Add a class to unlock CSS. Name the rows in Structure, then press Auto-BEM (wand) on the section, or give an element a class with #.' );
+			} else {
+				styles.unlock();
 			}
 		}
 
@@ -418,6 +458,7 @@
 				await this.templates.load();
 
 				await this.reloadPage();
+				this.hints.loadTokens();
 
 				// The compile above may have written main.css, which changes the fingerprint again.
 				this.lastSig = ( await ds.Api.state() ).sig;
@@ -493,6 +534,7 @@
 				this.watcher.mute();
 				this.canvas.refreshStyles();
 				this.lastSig = null;
+				this.hints.loadTokens();
 			} );
 			const closeSettings = () => {
 				modal.hidden = true;

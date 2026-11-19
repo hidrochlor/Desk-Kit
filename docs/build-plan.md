@@ -126,7 +126,7 @@ Protection, in order:
 | 2 | Deploy button (confirm list, push) | One click sends a change live | Not built; deploys are done from VS Code |
 | 3 | Local helper and embedded Claude terminal with selection note | You can ask Claude to edit a file from inside Studio | Done (selection note: `.selection.md`, written on every select) |
 | 4 | Code editors, SCSS compile, class tree, live reload | Saving a file updates the preview | Done |
-| 5 | Canvas click-to-select and block markup writer | Clicking an element selects its class and code | Click-to-select done; block markup writer next |
+| 5 | Canvas click-to-select and block markup writer | Clicking an element selects its class and code | Done: click-to-select by position, Structure insert/move/name/delete, Auto-BEM, SCSS suggestions |
 | 6 | Header and footer builder | Header edited in Studio shows on the live site | Header and footer parts exist; builder settings parked |
 
 Phase 0 comes first to prove the riskiest link (laptop to Hostinger) before anything else is built.

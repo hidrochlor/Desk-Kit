@@ -71,6 +71,7 @@ class Desk_Studio_Page {
 			'block-sync',
 			'block-markers',
 			'scss-locator',
+			'scss-hints',
 			'structure-tree',
 			'file-tree',
 			'new-dialog',

@@ -4,7 +4,7 @@
 	// The three editors at the bottom (HTML, Styles, Script): which are open, their widths,
 	// the menu that opens and closes them, and the drag lines between them.
 	class EditorPanels {
-		constructor( root, config, layout, { onSaved, onHtmlChange } ) {
+		constructor( root, config, layout, { onSaved, onHtmlChange, hints } ) {
 			this.root = root;
 			this.slots = config.slots;
 			this.layout = layout;
@@ -25,6 +25,7 @@
 					settings: config.editors,
 					onSaved,
 					onChange: key === 'html' ? onHtmlChange : undefined,
+					hints: key === 'scss' ? hints : undefined,
 				} );
 
 				el.querySelector( '.ds-slot__close' ).addEventListener( 'click', () => this.setVisible( key, false ) );
