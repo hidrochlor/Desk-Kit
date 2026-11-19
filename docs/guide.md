@@ -29,7 +29,7 @@ The Templates icon on the left opens a board of cards, grouped by what they show
 
 - **Header and footer**, then **Pages** (Home, Page, Not found, and the real pages you added).
 - **Blog**, then one group per post type you made in the Content hub. A pill shows whether it has an archive page; the Archive card is only there when it does.
-- Click a card to see its code on the right. **Edit with Studio** opens that template in the canvas and the Structure panel.
+- Click a card to see its code on the right. The **arrow** in its corner opens that template in the canvas and the Structure panel, even when there is nothing to show yet (no posts, archive off).
 - A dashed card is a template that does not exist yet. Double-click it to create it with a sensible start (an archive gets a list of posts, a single gets the title and content).
 - **+ next to Pages** adds a real page: About, Contact, Privacy policy or Terms and conditions. It makes `page-about.html` (and so on). Anything else belongs in a post type.
 - Pages follow WordPress's own naming: `page-x.html` is used by the page at `/x/`. The Runtime plugin makes an empty page for every `page-x.html`, here and on the server after a deploy. Renaming Contact to `contact-us` makes a new `/contact-us/` page; the old page stays and does not redirect.

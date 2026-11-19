@@ -73,44 +73,19 @@
 			return head;
 		}
 
-		// One button per tag (a radio group: arrow keys move, the current tag is marked).
+		// The tag, picked from Studio's dropdown (div/section/article/... or h1-h6).
 		tagField( info ) {
-			const group = document.createElement( 'div' );
-			const pick = ( tag ) => {
-				if ( tag !== info.tag ) {
-					this.onChange( { tag } );
-				}
-			};
-
-			group.className = 'ds-props__tags';
-			group.setAttribute( 'role', 'radiogroup' );
-			group.setAttribute( 'aria-label', 'Tag' );
-
-			info.tags.forEach( ( tag, i ) => {
-				const button = document.createElement( 'button' );
-				const current = tag === info.tag;
-
-				button.type = 'button';
-				button.className = 'ds-props__tag' + ( current ? ' is-current' : '' );
-				button.textContent = tag;
-				button.title = PropsPanel.TAG_HELP[ tag ] || '<' + tag + '>';
-				button.setAttribute( 'role', 'radio' );
-				button.setAttribute( 'aria-checked', String( current ) );
-				button.tabIndex = current ? 0 : -1;
-				button.addEventListener( 'click', () => pick( tag ) );
-				button.addEventListener( 'keydown', ( event ) => {
-					const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ event.key ];
-
-					if ( step ) {
-						event.preventDefault();
-						group.children[ ( i + step + info.tags.length ) % info.tags.length ].focus();
-					}
-				} );
-				group.append( button );
+			const dropdown = new ds.Dropdown( {
+				className: 'ds-props__dd',
+				options: info.tags.map( ( tag ) => ( { value: tag, label: '<' + tag + '>' } ) ),
+				value: info.tag,
+				onChange: ( tag ) => this.onChange( { tag } ),
 			} );
 
+			dropdown.el.setAttribute( 'aria-label', 'Tag' );
+
 			const help = PropsPanel.TAG_HELP[ info.tag ] || ( info.block === 'heading' ? 'Keep the order: h1 once per page, then h2, h3 below it.' : '' );
-			return this.field( 'Tag', group, help, true );
+			return this.field( 'Tag', dropdown.el, help, true );
 		}
 
 		textField( value ) {

@@ -17,6 +17,7 @@
 			plus: '<path d="M12 5v14M5 12h14"/>',
 			rename: '<path d="M4 20h4l10-10-4-4L4 16v4z"/><path d="M13 7l4 4"/>',
 			trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+			launch: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
 		};
 
 		// onDelete( card ), onRename( card, to ), onCreatePage( key ): the app does the work
@@ -158,7 +159,6 @@
 
 			const box = document.createElement( 'div' );
 			const open = document.createElement( 'button' );
-			const edit = document.createElement( 'button' );
 			const template = this.find( card.slug ) || card;
 
 			box.className = 'ds-card';
@@ -168,36 +168,20 @@
 			open.append( this.face( TemplateList.iconFor( card.slug, groupKey ), card.label, card.file ) );
 			open.addEventListener( 'click', () => this.onOpenTemplate( template ) );
 
-			edit.type = 'button';
-			edit.className = 'ds-card__edit';
-			edit.textContent = 'Edit with Studio';
-			edit.title = 'Open in the canvas and Structure';
-			edit.addEventListener( 'click', () => this.onEditInStudio( template ) );
-
-			box.append( open, edit );
-
-			const actions = this.actions( card );
-
-			if ( actions ) {
-				box.append( actions );
-			}
-
+			box.append( open, this.actions( card, template ) );
 			this.cards.set( 'tpl:' + card.slug, box );
 			return box;
 		}
 
-		// Rename / delete icons in the card's corner (only where the server allows them).
-		actions( card ) {
-			if ( ! card.rename && ! card.delete ) {
-				return null;
-			}
-
+		// The card's corner: rename / delete (on hover, only where the server allows them) and the
+		// always-visible "open in Studio" arrow (canvas + Structure show this template).
+		actions( card, template ) {
 			const bar = document.createElement( 'div' );
-			const iconButton = ( icon, title ) => {
+			const iconButton = ( icon, title, extra = '' ) => {
 				const button = document.createElement( 'button' );
 
 				button.type = 'button';
-				button.className = 'ds-card__action';
+				button.className = 'ds-card__action' + extra;
 				button.title = title;
 				button.innerHTML = TemplateList.icon( icon );
 				bar.append( button );
@@ -240,6 +224,8 @@
 			if ( card.delete ) {
 				iconButton( 'trash', 'Delete' ).addEventListener( 'click', () => this.onDelete( card ) );
 			}
+
+			iconButton( 'launch', 'Edit in Studio (canvas and Structure)', ' ds-card__action--launch' ).addEventListener( 'click', () => this.onEditInStudio( template ) );
 
 			return bar;
 		}

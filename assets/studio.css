@@ -582,6 +582,12 @@ html.wp-toolbar {
 	box-shadow: none;
 }
 
+.ds-props__dd {
+	min-height: 26px;
+	padding: 3px 6px;
+	font: 11.5px ui-monospace, Consolas, monospace;
+}
+
 .ds-props__tags {
 	display: flex;
 	flex-wrap: wrap;
@@ -1684,34 +1690,41 @@ li.CodeMirror-hint-active {
 	white-space: nowrap;
 }
 
-.ds-card__edit {
-	padding: 6px 12px;
-	border: 0;
-	border-top: 1px solid var(--line);
-	background: transparent;
-	color: var(--muted);
-	text-align: left;
-	cursor: pointer;
-}
-
-.ds-card__edit:hover {
-	background: var(--accent-soft);
-	color: #fff;
-}
-
 .ds-card__actions {
 	position: absolute;
-	top: 6px;
-	right: 6px;
+	top: 8px;
+	right: 8px;
 	display: flex;
 	gap: 2px;
+	align-items: center;
+}
+
+/* Rename / delete show on hover; the launch arrow is always there. */
+.ds-card__actions > .ds-card__action:not( .ds-card__action--launch ) {
 	opacity: 0;
 	transition: opacity 0.12s;
 }
 
-.ds-card:hover .ds-card__actions,
-.ds-card:focus-within .ds-card__actions {
+.ds-card:hover .ds-card__actions > .ds-card__action,
+.ds-card:focus-within .ds-card__actions > .ds-card__action {
 	opacity: 1;
+}
+
+.ds-card__action--launch {
+	margin-left: 4px;
+	border: 1px solid var(--line);
+	background: transparent;
+	color: #cbbcff;
+}
+
+.ds-card__action--launch:hover {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: #fff;
+}
+
+.ds-card__open {
+	padding-right: 44px;
 }
 
 .ds-card__action {

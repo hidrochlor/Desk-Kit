@@ -112,8 +112,7 @@ class Desk_Studio_Templates {
 		$url = home_url( '/' );
 
 		if ( preg_match( '/^single-(.+)$/', $slug, $m ) && post_type_exists( $m[1] ) ) {
-			$posts = get_posts( array( 'post_type' => $m[1], 'numberposts' => 1 ) );
-			$url   = $posts ? get_permalink( $posts[0] ) : $url;
+			$url = $this->sample_post_url( $m[1], $url );
 		} elseif ( preg_match( '/^archive-(.+)$/', $slug, $m ) && post_type_exists( $m[1] ) ) {
 			$link = get_post_type_archive_link( $m[1] );
 			$url  = $link ? $link : $url;
@@ -124,11 +123,42 @@ class Desk_Studio_Templates {
 			$pages = get_posts( array( 'post_type' => 'page', 'numberposts' => 1 ) );
 			$url   = $pages ? get_permalink( $pages[0] ) : $url;
 		} elseif ( 'single' === $slug ) {
-			$posts = get_posts( array( 'post_type' => 'post', 'numberposts' => 1 ) );
-			$url   = $posts ? get_permalink( $posts[0] ) : $url;
+			$url = $this->sample_post_url( 'post', $url );
 		}
 
-		return add_query_arg( 'desk-preview', '1', $url );
+		// desk-template: the canvas renders exactly this template (Desk_Studio_Preview), also when
+		// WordPress would show another one there (no posts yet, archive off). Home keeps its plain address.
+		$args = array( 'desk-preview' => '1' );
+
+		if ( 'index' !== $slug ) {
+			$args['desk-template'] = $slug;
+		}
+
+		return add_query_arg( $args, $url );
+	}
+
+	/**
+	 * A post to show in a single template: the newest published one, else the newest draft
+	 * (through its preview link, which administrators can open). $fallback when there is none.
+	 */
+	private function sample_post_url( $type, $fallback ) {
+		$posts = get_posts(
+			array(
+				'post_type'   => $type,
+				'post_status' => array( 'publish', 'future', 'draft', 'pending', 'private' ),
+				'numberposts' => 20,
+				'orderby'     => 'modified',
+				'order'       => 'DESC',
+			)
+		);
+
+		foreach ( $posts as $post ) {
+			if ( 'publish' === $post->post_status ) {
+				return get_permalink( $post );
+			}
+		}
+
+		return $posts ? get_preview_post_link( $posts[0] ) : $fallback;
 	}
 
 	/**

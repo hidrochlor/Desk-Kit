@@ -25,6 +25,7 @@ class Desk_Studio_Plugin {
 		$this->services = new Desk_Studio_Services();
 
 		add_filter( 'show_admin_bar', array( $this, 'hide_toolbar_in_preview' ) );
+		( new Desk_Studio_Preview() )->register();
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 
 		if ( is_admin() ) {
