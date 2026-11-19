@@ -3,6 +3,10 @@
 
 	// Reads WordPress block markup (<!-- wp:group --> ... <!-- /wp:group -->) into a tree,
 	// so the Structure panel can show section > div > heading and so on.
+	// Each node also knows where it sits in the text, so Studio can insert, move and delete blocks:
+	//   start      the opening marker        openEnd     just after the opening marker
+	//   closeStart the closing marker        end         just after the closing marker
+	// (a self-closing block has openEnd = closeStart = end).
 	class BlockParser {
 		static TOKEN = /<!--\s+(\/)?wp:([a-z0-9/-]+)\s*([\s\S]*?)\s*(\/)?-->/g;
 
@@ -29,45 +33,81 @@
 			'template-part': 'div',
 		};
 
-		static parse( text ) {
-			const root = { children: [] };
-			const stack = [ root ];
+		// Blocks that hold other blocks freely (a new heading can go inside them).
+		static CONTAINERS = [ 'group', 'column', 'cover' ];
+
+		// Every block marker in the text, in order.
+		static tokens( text ) {
 			const pattern = new RegExp( BlockParser.TOKEN.source, 'g' );
+			const list = [];
 			let match;
 
 			while ( ( match = pattern.exec( text ) ) !== null ) {
-				const closing = Boolean( match[ 1 ] );
-				const selfClosing = Boolean( match[ 4 ] );
+				list.push( {
+					start: match.index,
+					end: match.index + match[ 0 ].length,
+					closing: Boolean( match[ 1 ] ),
+					selfClosing: Boolean( match[ 4 ] ),
+					name: match[ 2 ],
+					rawAttrs: match[ 3 ],
+				} );
+			}
 
-				if ( closing ) {
+			return list;
+		}
+
+		static parse( text ) {
+			const root = { children: [] };
+			const stack = [ root ];
+			const lines = new LineCounter( text );
+
+			BlockParser.tokens( text ).forEach( ( token ) => {
+				if ( token.closing ) {
 					if ( stack.length > 1 ) {
-						stack.pop();
+						const node = stack.pop();
+						node.closeStart = token.start;
+						node.end = token.end;
 					}
 
-					continue;
+					return;
 				}
 
-				const node = BlockParser.node( match[ 2 ], match[ 3 ], text.slice( 0, match.index ).split( '\n' ).length );
+				const node = BlockParser.node( token, lines.at( token.start ) );
+				node.htmlLine = lines.at( BlockParser.htmlStart( text, token.end ) );
 				stack[ stack.length - 1 ].children.push( node );
 
-				if ( ! selfClosing ) {
+				if ( ! token.selfClosing ) {
 					stack.push( node );
 				}
-			}
+			} );
+
+			// Unclosed blocks (while typing) end where the text ends.
+			stack.slice( 1 ).forEach( ( node ) => {
+				node.closeStart = text.length;
+				node.end = text.length;
+			} );
 
 			return root.children;
 		}
 
-		static node( name, rawAttrs, line ) {
-			let attrs = {};
+		// Where the block's own HTML starts: the first thing after the marker that is not space.
+		static htmlStart( text, from ) {
+			const rest = text.slice( from ).search( /\S/ );
+			return rest < 0 ? from : from + rest;
+		}
 
+		static attrs( rawAttrs ) {
 			try {
-				attrs = rawAttrs ? JSON.parse( rawAttrs ) : {};
+				const value = rawAttrs ? JSON.parse( rawAttrs ) : {};
+				return value && typeof value === 'object' ? value : {};
 			} catch ( error ) {
-				attrs = {};
+				return {};
 			}
+		}
 
-			const block = name.replace( /^core\//, '' );
+		static node( token, line ) {
+			const attrs = BlockParser.attrs( token.rawAttrs );
+			const block = token.name.replace( /^core\//, '' );
 			let tag = attrs.tagName || BlockParser.TAGS[ block ] || 'div';
 
 			if ( block === 'heading' ) {
@@ -77,15 +117,88 @@
 			const classes = String( attrs.className || '' ).split( /\s+/ ).filter( Boolean );
 
 			return {
+				name: token.name,
 				block,
+				attrs,
 				tag,
 				cls: classes[ 0 ] || '',
 				line,
 				part: block === 'template-part' ? attrs.slug || '' : '',
 				children: [],
+				start: token.start,
+				openEnd: token.end,
+				closeStart: token.end,
+				end: token.end,
+				selfClosing: token.selfClosing,
 			};
+		}
+
+		// The first node (depth first) that starts on this line.
+		static findLine( nodes, line ) {
+			for ( const node of nodes ) {
+				if ( node.line === line ) {
+					return node;
+				}
+
+				const inside = BlockParser.findLine( node.children, line );
+
+				if ( inside ) {
+					return inside;
+				}
+			}
+
+			return null;
+		}
+
+		// The node holding this one, or null at the top.
+		static parentOf( nodes, target, parent = null ) {
+			for ( const node of nodes ) {
+				if ( node === target ) {
+					return parent;
+				}
+
+				const found = BlockParser.parentOf( node.children, target, node );
+
+				if ( found !== undefined ) {
+					return found;
+				}
+			}
+
+			return undefined;
+		}
+	}
+
+	// Line numbers for text positions, counted once.
+	class LineCounter {
+		constructor( text ) {
+			this.starts = [ 0 ];
+
+			for ( let i = 0; i < text.length; i++ ) {
+				if ( text.charCodeAt( i ) === 10 ) {
+					this.starts.push( i + 1 );
+				}
+			}
+		}
+
+		// 1-based line of a position.
+		at( offset ) {
+			let low = 0;
+			let high = this.starts.length - 1;
+
+			while ( low < high ) {
+				const mid = ( low + high + 1 ) >> 1;
+
+				if ( this.starts[ mid ] <= offset ) {
+					low = mid;
+				} else {
+					high = mid - 1;
+				}
+			}
+
+			return low + 1;
 		}
 	}
 
 	ds.BlockParser = BlockParser;
+	ds.LineCounter = LineCounter;
 } )( window.DeskStudio );

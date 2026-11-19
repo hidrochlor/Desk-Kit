@@ -153,10 +153,9 @@
 			return [ ...doc.querySelectorAll( '.' + CSS.escape( cls ) ) ].filter( ( el ) => ! this.skipped( el ) );
 		}
 
-		// A loop can show more copies than the markup has, so a high index falls back to the last one.
+		// null when the page does not show that copy (yet: a new element shows after saving).
 		copy( cls, index ) {
-			const list = this.copies( cls );
-			return list[ Math.max( 0, Math.min( index, list.length - 1 ) ) ] || null;
+			return this.copies( cls )[ Math.max( 0, index ) ] || null;
 		}
 
 		clearAttr( name ) {

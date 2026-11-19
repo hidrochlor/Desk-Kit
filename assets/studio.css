@@ -391,6 +391,48 @@ html.wp-toolbar {
 	background: var(--accent-soft);
 }
 
+/* Drag and drop: a line before/after the row, a frame for "inside". */
+.ds-node {
+	position: relative;
+}
+
+.ds-node.is-dragging {
+	opacity: 0.45;
+}
+
+.ds-node.is-drop-before::after,
+.ds-node.is-drop-after::after {
+	content: '';
+	position: absolute;
+	right: 4px;
+	left: 4px;
+	height: 2px;
+	border-radius: 1px;
+	background: var(--accent);
+	pointer-events: none;
+}
+
+.ds-node.is-drop-before::after {
+	top: -1px;
+}
+
+.ds-node.is-drop-after::after {
+	bottom: -1px;
+}
+
+.ds-node.is-drop-inside {
+	box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.ds-node.is-drop-no {
+	cursor: no-drop;
+}
+
+#ds-structure:focus-visible {
+	outline: 1px solid var(--accent);
+	outline-offset: -1px;
+}
+
 .ds-node__arrow {
 	flex: none;
 	position: relative;

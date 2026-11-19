@@ -26,9 +26,21 @@
 			this.structure = new ds.StructureTree( root.querySelector( '#ds-structure' ), root.querySelector( '#ds-structure-title' ), {
 				onSelect: ( hit ) => {
 					this.picker.mark( hit.cls, hit.index );
-					this.selectNode( hit );
+					this.selectNode( hit, false );
 				},
 				loadPart: async ( slug ) => ( await ds.Api.readFile( THEME + 'parts/' + slug + '.html' ) ).content,
+				onMove: ( source, target, position ) => this.actions.move( source, target, position ),
+				canMove: ( source, target, position ) => this.actions.moveProblem( source, target, position ),
+				onDelete: ( entry ) => this.actions.remove( entry ),
+			} );
+
+			// Insert, move and delete whole blocks in the HTML pane.
+			this.actions = new ds.BlockActions( {
+				editors: this.editors,
+				structure: this.structure,
+				openFile: ( file ) => this.openSource( file ),
+				onDone: ( file, line ) => this.afterEdit( file, line ),
+				onMessage: ( message ) => this.editors.pane( 'html' ).setStatus( message, true ),
 			} );
 
 			// Click-to-select on the canvas: the same as clicking that element's Structure row.
@@ -38,7 +50,7 @@
 					const hit = this.structure.selectClass( cls, index );
 
 					if ( hit ) {
-						this.selectNode( hit );
+						this.selectNode( hit, false );
 					}
 				},
 			} );
@@ -148,6 +160,47 @@
 			return true;
 		}
 
+		// Makes sure the HTML pane shows this file: '' = the page's template, otherwise a part slug.
+		async openSource( file ) {
+			const html = this.editors.pane( 'html' );
+
+			if ( file === '' ) {
+				if ( ! this.page ) {
+					return false;
+				}
+
+				return html.path === this.page.file || this.openTemplate( this.page );
+			}
+
+			const part = this.parts.find( file );
+
+			if ( ! part ) {
+				return false;
+			}
+
+			return html.path === part.files.html || this.openPart( part, undefined, false );
+		}
+
+		// After an insert, move or delete: redraw Structure from the HTML pane and select the result.
+		afterEdit( file, line ) {
+			const text = this.editors.pane( 'html' ).value();
+
+			if ( file === '' ) {
+				window.clearTimeout( this.structure.timer );
+				this.structure.setTemplate( text, this.page.title );
+			} else {
+				this.structure.updatePart( file, text );
+			}
+
+			const hit = this.structure.selectAt( file, line );
+
+			this.picker.clear();
+
+			if ( hit ) {
+				this.selectNode( hit );
+			}
+		}
+
 		// ---- Full-screen views: they only show code, the canvas and bottom panes stay put ----
 
 		async showTemplate( template ) {
@@ -177,7 +230,8 @@
 		// A row in the Structure panel was clicked. The panel keeps showing the page; the row is
 		// highlighted, the file it lives in opens, the HTML goes to its line and the Styles pane
 		// goes to its rule. Panes the user closed stay closed.
-		async selectNode( { line, cls, partSlug, index = 0, count = 1 } ) {
+		// focus: false keeps the keyboard where it was (Structure keys keep working).
+		async selectNode( { line, htmlLine, cls, partSlug, index = 0, count = 1 }, focus = true ) {
 			if ( partSlug ) {
 				const open = this.source && this.source.kind === 'part' && this.source.name === partSlug;
 				const part = this.parts.find( partSlug );
@@ -191,11 +245,11 @@
 				}
 			}
 
-			this.editors.pane( 'html' ).goToLine( line );
+			this.editors.pane( 'html' ).goToLine( htmlLine || line, focus );
 
 			const part = partSlug ? this.parts.find( partSlug ) : null;
 			const styles = part && cls ? this.editors.pane( 'scss' ) : null;
-			const stylesLine = styles && styles.goToRule( cls ) ? ds.ScssLocator.find( styles.value(), cls ) : 0;
+			const stylesLine = styles && styles.goToRule( cls, false ) ? ds.ScssLocator.find( styles.value(), cls ) : 0;
 
 			this.writeSelection( {
 				page: this.page ? this.page.title : '',
@@ -350,7 +404,7 @@
 
 			root.querySelector( '#ds-reload' ).addEventListener( 'click', () => this.canvas.reload() );
 			root.querySelector( '#ds-save-all' ).addEventListener( 'click', () => ds.EditorPane.saveAll() );
-			new ds.BlockInserter( root.querySelector( '#ds-inserts' ), this.editors );
+			new ds.BlockInserter( root.querySelector( '#ds-inserts' ), this.editors, this.actions );
 
 			// Settings modal (Design: colors and fonts).
 			const design = new ds.DesignPanel( root.querySelector( '#ds-design' ), () => {

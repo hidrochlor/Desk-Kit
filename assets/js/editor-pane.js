@@ -53,18 +53,22 @@
 		}
 
 		// Puts the cursor on a line (1 is the first) and scrolls it into view.
-		goToLine( line ) {
+		// focus: false leaves the keyboard where it is (e.g. in the Structure panel).
+		goToLine( line, focus = true ) {
 			if ( ! this.cm ) {
 				return;
 			}
 
 			this.cm.setCursor( { line: Math.max( 0, line - 1 ), ch: 0 } );
 			this.cm.scrollIntoView( { line: Math.max( 0, line - 1 ), ch: 0 }, 80 );
-			this.cm.focus();
+
+			if ( focus ) {
+				this.cm.focus();
+			}
 		}
 
 		// Styles pane: jumps to the rule for a class and selects its first line.
-		goToRule( cls ) {
+		goToRule( cls, focus = true ) {
 			if ( ! this.cm ) {
 				return false;
 			}
@@ -77,50 +81,34 @@
 			}
 
 			this.setStatus( '' );
-			this.goToLine( line );
+			this.goToLine( line, focus );
 			this.cm.setSelection( { line: line - 1, ch: 0 }, { line: line - 1, ch: this.cm.getLine( line - 1 ).length } );
 			return true;
 		}
 
-		// Puts a block on the line after the cursor, indented like that line. A blank line is
-		// replaced instead. "$0" in the text marks where the cursor ends up.
-		insertBlock( text ) {
-			if ( ! this.cm ) {
-				const at = this.textarea.selectionEnd;
-				const clean = text.replace( '$0', '' );
+		isHtml() {
+			return Boolean( this.path ) && this.extension( this.path ) === 'html';
+		}
 
-				this.textarea.setRangeText( '\n' + clean, at, at, 'end' );
-				this.textarea.dispatchEvent( new Event( 'input' ) );
-				this.textarea.focus();
+		// Before saving block HTML: copy class/tag changes into the hidden markers and drop blocks
+		// whose HTML was deleted. Done in the editor, so Ctrl+Z still works.
+		tidyBlocks() {
+			if ( ! this.cm || ! this.isHtml() ) {
 				return;
 			}
 
-			const cm = this.cm;
-			const lineNo = cm.getCursor().line;
-			const line = cm.getLine( lineNo );
-			const indent = line.match( /^\s*/ )[ 0 ];
-			const lines = text.split( '\n' ).map( ( l ) => indent + l );
-			const blank = line.trim() === '';
-			const first = blank ? lineNo : lineNo + 1;
+			const run = ( edits ) => {
+				const cm = this.cm;
 
-			if ( blank ) {
-				cm.replaceRange( lines.join( '\n' ), { line: lineNo, ch: 0 }, { line: lineNo, ch: line.length } );
-			} else {
-				cm.replaceRange( '\n' + lines.join( '\n' ), { line: lineNo, ch: line.length } );
-			}
+				cm.operation( () => {
+					[ ...edits ].sort( ( x, y ) => y.from - x.from ).forEach( ( change ) => {
+						cm.replaceRange( change.text, cm.posFromIndex( change.from ), cm.posFromIndex( change.to ), ds.BlockMarkers.ORIGIN );
+					} );
+				} );
+			};
 
-			// Find the $0 marker, remove it and put the cursor there.
-			const markIndex = lines.findIndex( ( l ) => l.includes( '$0' ) );
-			const markLine = first + Math.max( 0, markIndex );
-			const ch = markIndex < 0 ? 0 : lines[ markIndex ].indexOf( '$0' );
-
-			if ( markIndex >= 0 ) {
-				cm.replaceRange( '', { line: markLine, ch }, { line: markLine, ch: ch + 2 } );
-			}
-
-			cm.setCursor( { line: markLine, ch } );
-			cm.scrollIntoView( { line: markLine, ch }, 80 );
-			cm.focus();
+			run( ds.BlockSync.sync( this.value() ) );
+			run( ds.BlockSync.tidy( this.value() ) );
 		}
 
 		extension( path ) {
@@ -172,6 +160,12 @@
 
 			if ( settings ) {
 				this.cm = wp.codeEditor.initialize( textarea, settings ).codemirror;
+
+				// Block HTML: hide WordPress's block markers, Studio looks after them.
+				if ( this.extension( path ) === 'html' ) {
+					this.markers = new ds.BlockMarkers( this.cm, ( message ) => this.setStatus( message, true ) );
+				}
+
 				this.cm.on( 'change', () => {
 					this.setDirty( true );
 					this.onChange( this.value() );
@@ -198,6 +192,7 @@
 				return;
 			}
 
+			this.tidyBlocks();
 			this.setStatus( 'Saving...' );
 
 			try {

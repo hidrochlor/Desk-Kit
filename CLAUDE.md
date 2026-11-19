@@ -37,7 +37,7 @@ PHP (`src/`), one class per file, autoloaded by `class-studio-loader.php` (`Desk
 - REST namespace `desk-studio/v1`: tree, file (GET/PUT with mtime 409 conflict check), components, templates, compile, design, state, helper, selection (POST: writes `.selection.md`, not tracked).
 - `state` = md5 of editable file path:mtime. `main.css` is excluded.
 
-JS (`assets/js/`), one class per file under `window.DeskStudio`, loaded in dependency order by `Desk_Studio_Page`: Api, Layout, BlockParser, ScssLocator, StructureTree, FileTree, NewDialog, PartStore, TemplateList, EditorPane, EditorPanels, FileView, BlockInserter, Canvas (+CanvasResizer), CanvasPicker, SidePanels, ViewScreens, Watcher, DesignPanel, Terminal, app.js (class `Studio` wires everything).
+JS (`assets/js/`), one class per file under `window.DeskStudio`, loaded in dependency order by `Desk_Studio_Page`: Api, Layout, BlockParser (+LineCounter), BlockSync, BlockMarkers, ScssLocator, StructureTree, FileTree, NewDialog, PartStore, TemplateList, EditorPane, EditorPanels, FileView, BlockInserter, BlockActions, Canvas (+CanvasResizer), CanvasPicker, SidePanels, ViewScreens, Watcher, DesignPanel, Terminal, app.js (class `Studio` wires everything).
 
 Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local origin check. `/` = pty running claude in wp-content. `/watch` = pushes `{"t":"changed"}` on file changes (ignores `main.css`). Start with `helper/start-helper.cmd`. Restart it after changing `server.js`.
 
@@ -55,7 +55,9 @@ Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local 
   - Artefacts view: file tree on the left, the clicked file's code on the right.
 - The canvas and Structure stay on the home template (opened at start). Structure rows open parts/templates in the bottom panes.
 - Components panel: placeholder for now. Plan: reusable pieces (e.g. a heading + intro + link, loops, variants) built once and reused in any section, each copy with its own text. To be designed together.
-- Insert buttons put a native block on the line after the cursor in the HTML pane (`BlockInserter`, `EditorPane.insertBlock`). Nothing saves until Ctrl+S or the save icon (`EditorPane.saveAll`).
+- Block markers (`<!-- wp:... -->`) are hidden in every HTML editor (`BlockMarkers`: collapsed, atomic CodeMirror marks; a marker alone on its line hides the line). Edits that would leave half a block (unbalanced markers) are refused with a status message. On save, `BlockSync` copies class/tag/heading-level changes from the HTML into the markers and removes leaf blocks whose HTML was deleted (`EditorPane.tidyBlocks`, undoable). Structure reads synced markers live.
+- Insert buttons work from the selection, Etch-style (`BlockActions.insert`): section = new top-level section (with an h2) below the selected row's top-level section (or end of `<main>`), always in the template; div = inside a selected section, after a selected div; heading/image/link = inside a selected container (group/column/cover), after anything else. Names are BEM from the selected class's block (`card__title` -> `card__link`); heading level = same as a sibling heading, one below the nearest heading above, never h1. Output follows WordPress's own serializer layout (blank line between siblings, first child right after the opening tag). Nothing selected: a status message, nothing inserted. The new block is selected and the HTML pane goes to it.
+- Structure: rows drag and drop (top/bottom quarter = before/after, middle of a container = inside). Only within one file: a part's contents move inside that part; part rows and inline sections move in the template. Delete/Backspace on the focused tree deletes the selected element; arrows move/open/close. Clicking a row keeps keyboard focus in Structure. All edits are single undo steps in the HTML pane and save only with Ctrl+S.
 - Panes the user closed stay closed. Insert buttons reveal the HTML pane.
 - Left-rail tooltips are one word.
 - Artefacts tree: all folders collapsed, generated files hidden.
@@ -63,7 +65,8 @@ Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local 
 - Panel widths are remembered in localStorage `deskStudioLayout`. A panel with no width resets all widths.
 
 ## Parked / ideas, not requested yet
-- Block markup writer (rest of plan phase 5): change the selected element from Studio (class, text, tag) and have Studio write the block markup. To be designed together.
+- Block markup writer, still to do: a "Selected" panel to change class/tag/text without code; moves between a part and the page; Delete key on the canvas.
+- Lean front-end output: WordPress still adds `wp-block-*` classes in the saved HTML. Stripping them on render (Runtime plugin filter) is an idea, not done: it deploys and could drop core styles.
 - Header and footer are not selectable on the canvas (they are hidden from Structure).
 - Real `portfolio` schema (13 ACF keys) in `plugins/desk-runtime/schema`.
 - Header/footer builder settings; Google Fonts loading.
