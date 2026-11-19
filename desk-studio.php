@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 define( 'DESK_STUDIO_DIR', __DIR__ . '/' );
 define( 'DESK_STUDIO_URL', plugin_dir_url( __FILE__ ) );
-define( 'DESK_STUDIO_VERSION', '0.9.1' );
+define( 'DESK_STUDIO_VERSION', '0.9.2' );
 
 require_once DESK_STUDIO_DIR . 'src/class-studio-loader.php';
 

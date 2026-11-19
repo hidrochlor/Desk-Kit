@@ -1,9 +1,25 @@
 ( function ( ds ) {
 	'use strict';
 
-	// One editor pane at the bottom: one file, save, and a check for changes on disk.
+	// One editor pane: one file, save, and a check for changes on disk.
+	// Used for the three bottom panes and for the editors inside the full-screen views.
 	class EditorPane {
+		static all = [];
+
+		// The save button in the canvas bar. Ctrl+S does the same: every pane with changes saves.
+		static saveAll() {
+			EditorPane.all.forEach( ( pane ) => pane.save() );
+		}
+
+		// Reloads every pane whose file changed on disk (and has no unsaved changes).
+		static async checkAll() {
+			const results = await Promise.all( EditorPane.all.map( ( pane ) => pane.checkDisk() ) );
+			return results.some( Boolean );
+		}
+
 		constructor( options ) {
+			EditorPane.all.push( this );
+
 			const root = options.root;
 
 			this.host = root.querySelector( '.ds-slot__body' );
@@ -64,6 +80,47 @@
 			this.goToLine( line );
 			this.cm.setSelection( { line: line - 1, ch: 0 }, { line: line - 1, ch: this.cm.getLine( line - 1 ).length } );
 			return true;
+		}
+
+		// Puts a block on the line after the cursor, indented like that line. A blank line is
+		// replaced instead. "$0" in the text marks where the cursor ends up.
+		insertBlock( text ) {
+			if ( ! this.cm ) {
+				const at = this.textarea.selectionEnd;
+				const clean = text.replace( '$0', '' );
+
+				this.textarea.setRangeText( '\n' + clean, at, at, 'end' );
+				this.textarea.dispatchEvent( new Event( 'input' ) );
+				this.textarea.focus();
+				return;
+			}
+
+			const cm = this.cm;
+			const lineNo = cm.getCursor().line;
+			const line = cm.getLine( lineNo );
+			const indent = line.match( /^\s*/ )[ 0 ];
+			const lines = text.split( '\n' ).map( ( l ) => indent + l );
+			const blank = line.trim() === '';
+			const first = blank ? lineNo : lineNo + 1;
+
+			if ( blank ) {
+				cm.replaceRange( lines.join( '\n' ), { line: lineNo, ch: 0 }, { line: lineNo, ch: line.length } );
+			} else {
+				cm.replaceRange( '\n' + lines.join( '\n' ), { line: lineNo, ch: line.length } );
+			}
+
+			// Find the $0 marker, remove it and put the cursor there.
+			const markIndex = lines.findIndex( ( l ) => l.includes( '$0' ) );
+			const markLine = first + Math.max( 0, markIndex );
+			const ch = markIndex < 0 ? 0 : lines[ markIndex ].indexOf( '$0' );
+
+			if ( markIndex >= 0 ) {
+				cm.replaceRange( '', { line: markLine, ch }, { line: markLine, ch: ch + 2 } );
+			}
+
+			cm.setCursor( { line: markLine, ch } );
+			cm.scrollIntoView( { line: markLine, ch }, 80 );
+			cm.focus();
 		}
 
 		extension( path ) {

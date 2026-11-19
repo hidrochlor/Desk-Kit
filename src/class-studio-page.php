@@ -71,13 +71,16 @@ class Desk_Studio_Page {
 			'scss-locator',
 			'structure-tree',
 			'file-tree',
-			'new-row',
-			'part-list',
+			'new-dialog',
+			'part-store',
 			'template-list',
 			'editor-pane',
 			'editor-panels',
+			'file-view',
+			'block-inserter',
 			'canvas',
 			'side-panels',
+			'view-screens',
 			'watcher',
 			'design-panel',
 			'terminal',
@@ -103,6 +106,22 @@ class Desk_Studio_Page {
 		wp_add_inline_script( 'desk-studio-api', 'window.DeskStudioConfig = ' . wp_json_encode( $config ) . ';', 'before' );
 	}
 
+	/** The code editor inside a full-screen view: file tabs and one editor. */
+	private function view_editor( $empty ) {
+		?>
+		<div class="ds-view__editor">
+			<div class="ds-view__tabs" hidden></div>
+			<div class="ds-slot" data-label="File">
+				<header class="ds-slot__head">
+					<span class="ds-slot__name"></span>
+					<span class="ds-slot__status"></span>
+				</header>
+				<div class="ds-slot__body"><div class="ds-slot__empty"><?php echo esc_html( $empty ); ?></div></div>
+			</div>
+		</div>
+		<?php
+	}
+
 	/** Small line icons. Each is a 24x24 stroke drawing. */
 	private function icon( $name ) {
 		$paths = array(
@@ -120,6 +139,13 @@ class Desk_Studio_Page {
 			'tree'     => '<rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="10" width="7" height="4" rx="1"/><rect x="14" y="16" width="7" height="4" rx="1"/><path d="M6.5 9v9.5a1 1 0 0 0 1 1H14M6.5 12H14"/>',
 			'layout'   => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',
 			'panels'   => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/>',
+			'section'  => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/>',
+			'div'      => '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.5"/>',
+			'heading'  => '<path d="M6 5v14M18 5v14M6 12h12"/>',
+			'image'    => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-9 8"/>',
+			'link'     => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+			'save'     => '<path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
+			'deploy'   => '<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
 		);
 
 		return '<svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true">' . $paths[ $name ] . '</svg>';
@@ -128,7 +154,7 @@ class Desk_Studio_Page {
 	public function render() {
 		$icons = array();
 
-		foreach ( array( 'box', 'folder', 'terminal', 'sliders', 'exit', 'desktop', 'tablet', 'phone', 'reload', 'plus', 'close', 'panels', 'tree', 'layout' ) as $name ) {
+		foreach ( array( 'box', 'folder', 'terminal', 'sliders', 'exit', 'desktop', 'tablet', 'phone', 'reload', 'plus', 'close', 'panels', 'tree', 'layout', 'section', 'div', 'heading', 'image', 'link', 'save', 'deploy' ) as $name ) {
 			$icons[ $name ] = $this->icon( $name );
 		}
 		?>
@@ -136,9 +162,9 @@ class Desk_Studio_Page {
 			<nav class="ds-rail" aria-label="Studio">
 				<div class="ds-rail__group">
 					<button type="button" class="ds-rail__btn is-active" data-panel="structure" title="Structure"><?php echo $icons['tree']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-					<button type="button" class="ds-rail__btn" data-panel="parts" title="Parts"><?php echo $icons['box']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-					<button type="button" class="ds-rail__btn" data-panel="templates" title="Templates"><?php echo $icons['layout']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-					<button type="button" class="ds-rail__btn" data-panel="artefacts" title="Artefacts"><?php echo $icons['folder']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+					<button type="button" class="ds-rail__btn" data-panel="components" title="Components"><?php echo $icons['box']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+					<button type="button" class="ds-rail__btn" data-view="templates" title="Templates"><?php echo $icons['layout']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+					<button type="button" class="ds-rail__btn" data-view="artefacts" title="Artefacts"><?php echo $icons['folder']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 				</div>
 				<div class="ds-rail__group">
 					<button type="button" class="ds-rail__btn is-active" id="ds-toggle-editors" title="Show or hide editor panels"><?php echo $icons['panels']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
@@ -159,43 +185,40 @@ class Desk_Studio_Page {
 					<header class="ds-head"><span id="ds-structure-title">Structure</span></header>
 					<div class="ds-scroll" id="ds-structure"></div>
 				</section>
-				<section class="ds-side__panel" data-panel="parts" hidden>
-					<header class="ds-head">
-						<span>Parts</span>
-						<button type="button" class="ds-iconbtn" id="ds-new-part" title="New part"><?php echo $icons['plus']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-					</header>
-					<div class="ds-scroll" id="ds-parts"></div>
-				</section>
-				<section class="ds-side__panel" data-panel="templates" hidden>
-					<header class="ds-head">
-						<span>Templates</span>
-						<button type="button" class="ds-iconbtn" id="ds-new-template" title="New template"><?php echo $icons['plus']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-					</header>
-					<div class="ds-scroll" id="ds-templates"></div>
-				</section>
-				<section class="ds-side__panel" data-panel="artefacts" hidden>
-					<header class="ds-head"><span>Artefacts</span></header>
-					<div class="ds-scroll" id="ds-tree"></div>
+				<section class="ds-side__panel" data-panel="components" hidden>
+					<header class="ds-head"><span>Components</span></header>
+					<div class="ds-scroll">
+						<p class="ds-note">Coming soon: reusable pieces (a heading with intro and link, a loop, a card) that you build once and drop into any section. Each copy keeps its own text.</p>
+					</div>
 				</section>
 			</aside>
 			<div class="ds-split ds-split--col" data-split="side"></div>
 
 			<main class="ds-main">
-				<div class="ds-canvasbar">
-					<span class="ds-canvasbar__title" id="ds-page-title">Home</span>
-					<div class="ds-seg" id="ds-viewports">
-						<button type="button" class="ds-iconbtn is-active" data-width="" title="Desktop"><?php echo $icons['desktop']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-						<button type="button" class="ds-iconbtn" data-width="768" title="Tablet 768"><?php echo $icons['tablet']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-						<button type="button" class="ds-iconbtn" data-width="390" title="Phone 390"><?php echo $icons['phone']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-					</div>
-					<button type="button" class="ds-iconbtn" id="ds-reload" title="Reload canvas"><?php echo $icons['reload']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-				</div>
 				<div class="ds-stage" id="ds-stage">
 					<div class="ds-framewrap" id="ds-framewrap">
 						<span class="ds-canvas-grip" data-side="left" title="Drag to resize"></span>
 						<iframe class="ds-frame" id="ds-frame" title="Site preview"></iframe>
 						<span class="ds-canvas-grip" data-side="right" title="Drag to resize"></span>
 						<span class="ds-canvas-size" id="ds-canvas-size"></span>
+					</div>
+				</div>
+				<div class="ds-canvasbar">
+					<span class="ds-canvasbar__title" id="ds-page-title">Home</span>
+					<div class="ds-seg" id="ds-inserts">
+						<?php foreach ( array( 'section', 'div', 'heading', 'image', 'link' ) as $insert ) : ?>
+							<button type="button" class="ds-iconbtn" data-insert="<?php echo esc_attr( $insert ); ?>" title="Insert <?php echo esc_attr( $insert ); ?>"><?php echo $icons[ $insert ]; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+						<?php endforeach; ?>
+					</div>
+					<div class="ds-canvasbar__end">
+						<div class="ds-seg" id="ds-viewports">
+							<button type="button" class="ds-iconbtn is-active" data-width="" title="Desktop"><?php echo $icons['desktop']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+							<button type="button" class="ds-iconbtn" data-width="768" title="Tablet 768"><?php echo $icons['tablet']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+							<button type="button" class="ds-iconbtn" data-width="390" title="Phone 390"><?php echo $icons['phone']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+						</div>
+						<button type="button" class="ds-iconbtn" id="ds-reload" title="Reload canvas"><?php echo $icons['reload']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+						<button type="button" class="ds-iconbtn" id="ds-save-all" title="Save all (Ctrl+S)"><?php echo $icons['save']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+						<button type="button" class="ds-iconbtn" id="ds-deploy" title="Deploy (coming soon)" disabled><?php echo $icons['deploy']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 					</div>
 				</div>
 				<div class="ds-split ds-split--row" data-split="editor"></div>
@@ -224,6 +247,38 @@ class Desk_Studio_Page {
 				<div class="ds-terminal" id="ds-terminal"></div>
 			</aside>
 
+			<section class="ds-view" data-view="templates" hidden>
+				<header class="ds-modal__head">
+					<span>Templates</span>
+					<button type="button" class="ds-iconbtn" data-view-close title="Back to canvas (Esc)"><?php echo $icons['close']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+				</header>
+				<div class="ds-view__main">
+					<nav class="ds-view__nav">
+						<div class="ds-view__navhead">
+							<span>New template</span>
+							<button type="button" class="ds-iconbtn" id="ds-new-template" title="New template"><?php echo $icons['plus']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+						</div>
+						<div id="ds-templates"></div>
+						<div class="ds-group">
+							<div class="ds-group__title">Post types and fields</div>
+							<p class="ds-note">Coming soon.</p>
+						</div>
+					</nav>
+					<?php $this->view_editor( 'Pick a page template or the header/footer on the left.' ); ?>
+				</div>
+			</section>
+
+			<section class="ds-view" data-view="artefacts" hidden>
+				<header class="ds-modal__head">
+					<span>Artefacts</span>
+					<button type="button" class="ds-iconbtn" data-view-close title="Back to canvas (Esc)"><?php echo $icons['close']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+				</header>
+				<div class="ds-view__main">
+					<nav class="ds-view__nav" id="ds-tree"></nav>
+					<?php $this->view_editor( 'Pick a file on the left.' ); ?>
+				</div>
+			</section>
+
 			<div class="ds-modal" id="ds-settings" hidden>
 				<div class="ds-modal__box" role="dialog" aria-label="Settings">
 					<header class="ds-modal__head">
@@ -233,8 +288,6 @@ class Desk_Studio_Page {
 					<div class="ds-modal__main">
 						<nav class="ds-modal__nav">
 							<button type="button" class="is-active">Design</button>
-							<button type="button" disabled>Header and footer <em>soon</em></button>
-							<button type="button" disabled>Post types <em>soon</em></button>
 						</nav>
 						<section class="ds-modal__content ds-design" id="ds-design">
 							<div class="ds-design__body">

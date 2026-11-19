@@ -6,10 +6,10 @@ Read this first. It replaces the chat history from the session that built this.
 Desk Studio is Victor's personal, local-only WordPress plugin: a visual studio inside WP admin. He uses it to rebuild his site themadcopywriter.com. It is never deployed.
 
 Parts:
-- Live canvas: an iframe of the site (`?desk-preview=1`, admin bar hidden), with width pills and drag grips.
+- Live canvas: an iframe of the site (`?desk-preview=1`, admin bar hidden), with drag grips. Under it, the canvas bar: page name (left), insert buttons section/div/heading/image/link (centre), width icons, reload, save all, deploy (placeholder, disabled) (right).
 - Three bottom code panes: HTML, Styles (SCSS), Script.
 - A Claude Code terminal on the right (xterm.js to a local Node helper that runs the real `claude` CLI; no API key).
-- Left rail: Structure, Parts, Templates, Artefacts. Bottom: toggle editors, toggle Claude, Settings (design tokens modal), exit.
+- Left rail: Structure and Components (side panels); Templates and Artefacts (full-screen views). Bottom: toggle editors, toggle Claude, Settings (design tokens modal), exit.
 
 ## Repos and deploy
 - This repo (`hidrochlor/Desk-Studio`) = the plugin `wp-content/plugins/desk-studio`. Not deployed.
@@ -35,7 +35,7 @@ PHP (`src/`), one class per file, autoloaded by `class-studio-loader.php` (`Desk
 - REST namespace `desk-studio/v1`: tree, file (GET/PUT with mtime 409 conflict check), components, templates, compile, design, state, helper.
 - `state` = md5 of editable file path:mtime. `main.css` is excluded.
 
-JS (`assets/js/`), one class per file under `window.DeskStudio`, loaded in dependency order by `Desk_Studio_Page`: Api, Layout, BlockParser, ScssLocator, StructureTree, FileTree, NewRow, PartList, TemplateList, EditorPane, EditorPanels, Canvas (+CanvasResizer), SidePanels, Watcher, DesignPanel, Terminal, app.js (class `Studio` wires everything).
+JS (`assets/js/`), one class per file under `window.DeskStudio`, loaded in dependency order by `Desk_Studio_Page`: Api, Layout, BlockParser, ScssLocator, StructureTree, FileTree, NewDialog, PartStore, TemplateList, EditorPane, EditorPanels, FileView, BlockInserter, Canvas (+CanvasResizer), SidePanels, ViewScreens, Watcher, DesignPanel, Terminal, app.js (class `Studio` wires everything).
 
 Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local origin check. `/` = pty running claude in wp-content. `/watch` = pushes `{"t":"changed"}` on file changes (ignores `main.css`). Start with `helper/start-helper.cmd`. Restart it after changing `server.js`.
 
@@ -45,9 +45,15 @@ Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local 
   - Rows read `<tag> Name`; the name comes from the BEM class (`hero__title` -> "Title", `site__main` -> "Main"), or the block name when there is no class.
   - Sections are the top level: the `<main>` wrapper is not shown (`SKIPPED_TAGS`). A part shows as its outer element (`<section> Hero`) with its contents nested under it. Parts' outer group uses `tagName: section`.
   - Only the selected row is purple; parts are not tinted.
-  - Header and footer are hidden here; they open only from Templates.
+  - Header and footer are hidden here; they open only from the Templates view.
   - Clicking a row highlights it, opens its file, puts the HTML pane on its line and the Styles pane on its rule (`ScssLocator`, BEM `&__x` nesting aware).
-- Panes the user closed stay closed. Only opening a file from Artefacts or a template from Templates reveals its pane.
+- Templates and Artefacts are full-screen views (`ViewScreens`), not popups, and do not leave Studio. Each has its own editor (`FileView`, file tabs when there are several). They never touch the canvas, Structure or bottom panes. Close with X, Esc, the same rail icon, or Structure/Components.
+  - Templates view: header and footer (tabs HTML/Styles/Script), page templates, + for a new template (centered `NewDialog`, sits high on screen). Post types and fields will live here (not in Settings). Tabs get fleshed out as we go.
+  - Artefacts view: file tree on the left, the clicked file's code on the right.
+- The canvas and Structure stay on the home template (opened at start). Structure rows open parts/templates in the bottom panes.
+- Components panel: placeholder for now. Plan: reusable pieces (e.g. a heading + intro + link, loops, variants) built once and reused in any section, each copy with its own text. To be designed together.
+- Insert buttons put a native block on the line after the cursor in the HTML pane (`BlockInserter`, `EditorPane.insertBlock`). Nothing saves until Ctrl+S or the save icon (`EditorPane.saveAll`).
+- Panes the user closed stay closed. Insert buttons reveal the HTML pane.
 - Left-rail tooltips are one word.
 - Artefacts tree: all folders collapsed, generated files hidden.
 - Never let the compile write `main.css` when the output is unchanged (it caused a refresh loop).

@@ -1,8 +1,6 @@
 ( function ( ds ) {
 	'use strict';
 
-	// Which bottom pane a single file goes to.
-	const SLOT_FOR_EXTENSION = { html: 'html', json: 'html', scss: 'scss', css: 'scss', js: 'js' };
 	const THEME = 'themes/desk-theme/';
 
 	// Joins the parts together. Each part does one job; this class only connects them.
@@ -12,7 +10,7 @@
 			this.config = window.DeskStudioConfig;
 			this.lastSig = null;
 			this.busy = false;
-			this.source = null; // what is open: { kind: 'part'|'template'|'file', name }
+			this.source = null; // what the bottom panes show: { kind: 'part'|'template', name }
 			this.page = null; // the template shown in the Structure panel
 
 			this.layout = new ds.Layout( root );
@@ -30,15 +28,24 @@
 				loadPart: async ( slug ) => ( await ds.Api.readFile( THEME + 'parts/' + slug + '.html' ) ).content,
 			} );
 
+			// Full-screen views. Each has its own editor, separate from the bottom panes.
+			const onSaved = ( path, compile ) => this.afterSave( path, compile );
+			const view = ( name ) => root.querySelector( '.ds-view[data-view="' + name + '"] .ds-view__editor' );
+
+			this.templateView = new ds.FileView( view( 'templates' ), this.config.editors, onSaved );
+			this.fileView = new ds.FileView( view( 'artefacts' ), this.config.editors, onSaved );
+
 			this.tree = new ds.FileTree( root.querySelector( '#ds-tree' ), ( path ) => this.openFile( path ) );
-			this.parts = new ds.PartList( root.querySelector( '#ds-parts' ), root.querySelector( '#ds-new-part' ), ( part, compile ) => this.openPart( part, compile ) );
+			this.parts = new ds.PartStore();
 			this.templates = new ds.TemplateList( root.querySelector( '#ds-templates' ), root.querySelector( '#ds-new-template' ), {
 				parts: this.parts,
-				onOpenTemplate: ( template ) => this.openTemplate( template ),
-				onOpenPart: ( part ) => this.openPart( part ),
+				onOpenTemplate: ( template ) => this.showTemplate( template ),
+				onOpenPart: ( part ) => this.showPart( part ),
 			} );
 
 			this.bindChrome();
+
+			this.views = new ds.ViewScreens( root, this.sidePanels, ( name ) => ( name === 'templates' ? this.templateView : this.fileView ).refresh() );
 			this.canvas.load();
 			this.start();
 			this.refresh();
@@ -51,7 +58,7 @@
 
 			await Promise.all( [
 				this.tree.load().catch( ( error ) => this.tree.showError( error.message || 'Could not load files.' ) ),
-				this.parts.load().catch( failed( this.root.querySelector( '#ds-parts' ) ) ),
+				this.parts.load().catch( () => {} ),
 			] );
 
 			await this.templates.load().catch( failed( this.root.querySelector( '#ds-templates' ) ) );
@@ -79,12 +86,6 @@
 			}
 		}
 
-		setActive( { part, template, file } ) {
-			this.parts.setActive( part || null );
-			this.templates.setActive( template ? 'tpl:' + template : part ? 'part:' + part : null );
-			this.tree.setActive( file || null );
-		}
-
 		async openPart( part, compile, highlight = true ) {
 			const slots = this.config.slots;
 			const results = await Promise.all(
@@ -105,7 +106,6 @@
 			}
 
 			this.source = { kind: 'part', name: part.name };
-			this.setActive( { part: part.name } );
 			this.editors.pane( 'scss' ).reportCompile( compile, '' );
 			this.root.querySelector( '#ds-page-title' ).textContent = part.name;
 			if ( highlight ) {
@@ -124,7 +124,6 @@
 			this.editors.pane( 'js' ).clear( 'Templates have no script.' );
 
 			this.source = { kind: 'template', name: template.title };
-			this.setActive( { template: template.slug } );
 			this.root.querySelector( '#ds-page-title' ).textContent = template.title;
 			this.canvas.navigate( template.preview );
 			this.page = template;
@@ -132,16 +131,30 @@
 			return true;
 		}
 
-		async openFile( path ) {
-			const slot = SLOT_FOR_EXTENSION[ path.split( '.' ).pop().toLowerCase() ] || 'html';
+		// ---- Full-screen views: they only show code, the canvas and bottom panes stay put ----
 
-			if ( ! ( await this.editors.open( slot, path, { reveal: true } ) ) ) {
-				return false;
+		async showTemplate( template ) {
+			if ( await this.templateView.show( [ { label: template.title, path: template.file } ] ) ) {
+				this.templates.setActive( 'tpl:' + template.slug );
 			}
+		}
 
-			this.source = { kind: 'file', name: path.split( '/' ).pop() };
-			this.setActive( { file: path } );
-			return true;
+		// Header and footer: a tab for each of their files.
+		async showPart( part ) {
+			const labels = { html: 'HTML', scss: 'Styles', js: 'Script' };
+			const files = Object.keys( labels )
+				.filter( ( type ) => part.files[ type ] )
+				.map( ( type ) => ( { label: labels[ type ], path: part.files[ type ] } ) );
+
+			if ( await this.templateView.show( files ) ) {
+				this.templates.setActive( 'part:' + part.name );
+			}
+		}
+
+		async openFile( path ) {
+			if ( await this.fileView.show( [ { label: path.split( '/' ).pop(), path } ] ) ) {
+				this.tree.setActive( path );
+			}
 		}
 
 		// A row in the Structure panel was clicked. The panel keeps showing the page; the row is
@@ -186,6 +199,14 @@
 				this.structure.forgetParts();
 			}
 
+			// The same file may be open in another editor (a view and a bottom pane). Bring it up to date.
+			// If that was the template on the canvas, the Structure panel reads it again too.
+			ds.EditorPane.checkAll().then( ( changed ) => {
+				if ( changed && this.page && path === this.page.file ) {
+					this.reloadPage();
+				}
+			} );
+
 			ds.Api.state().then( ( result ) => {
 				this.lastSig = result.sig;
 			} ).catch( () => {} );
@@ -221,14 +242,13 @@
 					return;
 				}
 
-				const changed = await this.editors.checkDisk();
+				await ds.EditorPane.checkAll();
 				const build = await ds.Api.compile();
 
 				this.editors.pane( 'scss' ).reportCompile( build, '' );
 
 				await Promise.all( [ this.tree.load(), this.parts.load() ] );
 				await this.templates.load();
-				this.setActive( this.activeKeys() );
 
 				await this.reloadPage();
 
@@ -258,18 +278,6 @@
 			} catch ( error ) {
 				// Keep what is shown.
 			}
-		}
-
-		activeKeys() {
-			if ( ! this.source ) {
-				return {};
-			}
-
-			return {
-				part: this.source.kind === 'part' ? this.source.name : null,
-				template: this.source.kind === 'template' ? ( this.templates.items.find( ( t ) => t.title === this.source.name ) || {} ).slug : null,
-				file: this.tree.active,
-			};
 		}
 
 		// ---- Buttons around the edges ----
@@ -307,6 +315,8 @@
 			} );
 
 			root.querySelector( '#ds-reload' ).addEventListener( 'click', () => this.canvas.reload() );
+			root.querySelector( '#ds-save-all' ).addEventListener( 'click', () => ds.EditorPane.saveAll() );
+			new ds.BlockInserter( root.querySelector( '#ds-inserts' ), this.editors );
 
 			// Settings modal (Design: colors and fonts).
 			const design = new ds.DesignPanel( root.querySelector( '#ds-design' ), () => {
@@ -330,6 +340,7 @@
 			} );
 			document.addEventListener( 'keydown', ( event ) => {
 				if ( event.key === 'Escape' && ! modal.hidden ) {
+					event.preventDefault();
 					closeSettings();
 				}
 			} );

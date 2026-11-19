@@ -472,18 +472,39 @@ html.wp-toolbar {
 }
 
 .ds-canvasbar {
-	display: flex;
+	display: grid;
 	flex: none;
+	grid-template-columns: minmax( 0, 1fr ) auto minmax( 0, 1fr );
 	align-items: center;
 	gap: 8px;
-	height: 36px;
+	height: 38px;
 	padding: 0 10px 0 14px;
-	border-bottom: 1px solid var(--line);
+	border-top: 1px solid var(--line);
 	background: var(--panel);
 }
 
+.ds-canvasbar__end {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+}
+
+.ds-canvasbar__end > .ds-seg {
+	margin-right: 6px;
+}
+
+.ds-iconbtn:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.ds-iconbtn:disabled:hover {
+	background: transparent;
+	color: var(--muted);
+}
+
 .ds-canvasbar__title {
-	flex: 1;
 	overflow: hidden;
 	font-weight: 600;
 	text-overflow: ellipsis;
@@ -503,7 +524,7 @@ html.wp-toolbar {
 	flex: 1;
 	justify-content: center;
 	min-height: 0;
-	padding: 0 18px;
+	padding: 0 18px 10px;
 	overflow: hidden;
 	background: var(--bg);
 }
@@ -520,7 +541,7 @@ html.wp-toolbar {
 	width: 100%;
 	height: 100%;
 	border: 0;
-	border-radius: 4px 4px 0 0;
+	border-radius: 4px;
 	background: #fff;
 }
 
@@ -528,9 +549,9 @@ html.wp-toolbar {
 	position: absolute;
 	top: 50%;
 	z-index: 2;
-	width: 4px;
-	height: 44px;
-	border-radius: 3px;
+	width: 3px;
+	height: 28px;
+	border-radius: 2px;
 	background: #3d3d46;
 	cursor: col-resize;
 	transform: translateY( -50% );
@@ -544,11 +565,11 @@ html.wp-toolbar {
 }
 
 .ds-canvas-grip[data-side='left'] {
-	left: -12px;
+	left: -10px;
 }
 
 .ds-canvas-grip[data-side='right'] {
-	right: -12px;
+	right: -10px;
 }
 
 .ds-canvas-grip:hover,
@@ -755,8 +776,9 @@ html.wp-toolbar {
 	inset: 0;
 	z-index: 10;
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	justify-content: center;
+	padding-top: 10vh;
 	background: rgba( 0, 0, 0, 0.55 );
 }
 
@@ -768,7 +790,7 @@ html.wp-toolbar {
 	display: flex;
 	flex-direction: column;
 	width: min( 860px, 92vw );
-	height: min( 600px, 86vh );
+	height: min( 600px, 84vh );
 	overflow: hidden;
 	border: 1px solid var(--line);
 	border-radius: 12px;
@@ -1076,35 +1098,144 @@ html.wp-toolbar {
 	color: var(--danger);
 }
 
-.ds-newrow {
-	padding: 8px 8px 4px;
+.ds-modal__box--small {
+	width: min( 440px, 92vw );
+	height: auto;
 }
 
-.ds-newrow input {
+.ds-newdialog {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 18px;
+}
+
+.ds-newdialog__label {
+	font-weight: 600;
+}
+
+.ds-newdialog input {
 	width: 100%;
-	padding: 5px 8px;
-	border: 1px solid var(--accent);
+	padding: 7px 10px;
+	border: 1px solid var(--line);
 	border-radius: 6px;
 	background: var(--bg);
 	color: var(--text);
 	user-select: text;
 }
 
-.ds-newrow input:focus {
+.ds-newdialog input:focus {
+	border-color: var(--accent);
 	outline: 0;
 }
 
-.ds-newrow__msg {
-	margin-top: 4px;
+.ds-newdialog__msg {
 	color: var(--muted);
 	font-size: 11px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
 }
 
-.ds-newrow__msg.is-error {
+.ds-newdialog__msg.is-error {
 	color: var(--danger);
+}
+
+.ds-btn:disabled {
+	opacity: 0.6;
+	cursor: default;
 }
 
 .ds-slot__empty {
 	padding: 16px;
 	color: var(--muted);
+}
+
+/* Full-screen views (Templates, Artefacts): cover everything right of the rail. */
+
+.ds-view {
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	grid-column: 2 / -1;
+	grid-row: 1;
+	min-width: 0;
+	min-height: 0;
+	background: var(--panel);
+}
+
+.ds-view[hidden] {
+	display: none;
+}
+
+.ds-view__main {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+
+.ds-view__nav {
+	flex: none;
+	width: 260px;
+	padding: 6px 0;
+	overflow: auto;
+	border-right: 1px solid var(--line);
+}
+
+.ds-view__navhead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 4px 8px 6px 14px;
+	color: var(--muted);
+}
+
+.ds-view__editor {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.ds-view__editor > .ds-slot {
+	flex: 1;
+	border-right: 0;
+}
+
+.ds-view__tabs {
+	display: flex;
+	flex: none;
+	gap: 2px;
+	padding: 6px 8px 0;
+	border-bottom: 1px solid var(--line);
+}
+
+.ds-view__tabs[hidden] {
+	display: none;
+}
+
+.ds-view__tab {
+	padding: 5px 12px;
+	border: 1px solid transparent;
+	border-bottom: 0;
+	border-radius: 6px 6px 0 0;
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+}
+
+.ds-view__tab:hover {
+	color: var(--text);
+}
+
+.ds-view__tab.is-active {
+	border-color: var(--line);
+	background: #17171a;
+	color: #fff;
+}
+
+.ds-note {
+	margin: 0;
+	padding: 8px 14px;
+	color: var(--muted);
+	line-height: 1.5;
 }

@@ -8,13 +8,16 @@
 			this.container = container;
 			this.onOpenTemplate = onOpenTemplate;
 			this.onOpenPart = onOpenPart;
-			this.parts = parts; // PartList, for header and footer
+			this.parts = parts; // PartStore, for header and footer
 			this.items = [];
 			this.buttons = new Map();
 			this.active = null;
 
-			new ds.NewRow( container, newButton, {
+			new ds.NewDialog( newButton, {
+				title: 'New template',
+				label: 'Template name',
 				placeholder: 'single-portfolio',
+				hint: ( slug ) => 'Makes templates/' + slug + '.html. WordPress picks a template by its name, e.g. single-portfolio is used for one portfolio item.',
 				create: async ( slug ) => {
 					const template = await ds.Api.createTemplate( slug );
 					await this.load();
