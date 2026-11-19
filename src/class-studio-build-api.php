@@ -1,0 +1,242 @@
+<?php
+/**
+ * REST routes for components and for compiling SCSS.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class Desk_Studio_Build_Api {
+
+	private $components;
+	private $compiler;
+	private $design;
+	private $templates;
+
+	public function __construct( Desk_Studio_Components $components, Desk_Studio_Compiler $compiler, Desk_Studio_Design $design, Desk_Studio_Templates $templates ) {
+		$this->components = $components;
+		$this->compiler   = $compiler;
+		$this->design     = $design;
+		$this->templates  = $templates;
+	}
+
+	public function register() {
+		add_action( 'rest_api_init', array( $this, 'routes' ) );
+	}
+
+	public function routes() {
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/components',
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( $this, 'list_components' ),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( $this, 'create_component' ),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+					'args'                => array(
+						'name' => array(
+							'required' => true,
+							'type'     => 'string',
+						),
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/templates',
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( $this, 'list_templates' ),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( $this, 'create_template' ),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+					'args'                => array(
+						'slug' => array(
+							'required' => true,
+							'type'     => 'string',
+						),
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/design',
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( $this, 'get_design' ),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( $this, 'save_design' ),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/state',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'state' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/helper',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'helper' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/compile',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'compile' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+	}
+
+	/**
+	 * Port and token of the terminal helper, if it is running. The helper writes them to helper/.token.
+	 */
+	public function helper() {
+		$file = DESK_STUDIO_DIR . 'helper/.token';
+		$data = is_file( $file ) ? json_decode( (string) file_get_contents( $file ), true ) : null;
+
+		if ( ! is_array( $data ) || empty( $data['port'] ) || empty( $data['token'] ) ) {
+			return array( 'running' => false );
+		}
+
+		return array(
+			'running' => true,
+			'port'    => (int) $data['port'],
+			'token'   => (string) $data['token'],
+		);
+	}
+
+	/**
+	 * A short fingerprint of every editable file (path and modified time).
+	 * Studio asks for it every second or two and refreshes when it changes.
+	 */
+	public function state() {
+		$parts = array();
+
+		foreach ( Desk_Studio_Files::ROOTS as $root ) {
+			$base = WP_CONTENT_DIR . '/' . $root;
+
+			if ( ! is_dir( $base ) ) {
+				continue;
+			}
+
+			$items = new RecursiveIteratorIterator(
+				new RecursiveDirectoryIterator( $base, FilesystemIterator::SKIP_DOTS )
+			);
+
+			foreach ( $items as $item ) {
+				if ( $item->isFile() && 'main.css' !== $item->getFilename() && in_array( strtolower( $item->getExtension() ), Desk_Studio_Files::EXTENSIONS, true ) ) {
+					$parts[] = $item->getPathname() . ':' . $item->getMTime();
+				}
+			}
+		}
+
+		sort( $parts );
+
+		return array( 'sig' => md5( implode( '|', $parts ) ) );
+	}
+
+	public function list_templates() {
+		return $this->templates->all();
+	}
+
+	public function create_template( WP_REST_Request $request ) {
+		$slug   = (string) $request['slug'];
+		$result = $this->templates->create( $slug );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return array(
+			'slug'    => $slug,
+			'title'   => $this->templates->title( $slug ),
+			'file'    => $this->templates->path( $slug ),
+			'preview' => $this->templates->preview( $slug ),
+		);
+	}
+
+	public function get_design() {
+		return $this->design->read();
+	}
+
+	public function save_design( WP_REST_Request $request ) {
+		return $this->design->save( $request['colors'], $request['fonts'] );
+	}
+
+	public function list_components() {
+		return $this->components->all();
+	}
+
+	public function create_component( WP_REST_Request $request ) {
+		$name   = (string) $request['name'];
+		$result = $this->components->create( $name );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$compiled = $this->compiler->compile();
+
+		return array(
+			'name'    => $name,
+			'files'   => $this->components->paths( $name ),
+			'compile' => $this->compile_report( $compiled ),
+		);
+	}
+
+	/**
+	 * Compiles only when a SCSS file is newer than main.css. Claude may have edited SCSS on disk.
+	 */
+	public function compile() {
+		if ( ! $this->compiler->is_stale() ) {
+			return array(
+				'compiled' => false,
+				'error'    => null,
+			);
+		}
+
+		$report             = $this->compile_report( $this->compiler->compile() );
+		$report['compiled'] = true;
+
+		return $report;
+	}
+
+	private function compile_report( $result ) {
+		return array(
+			'error' => is_wp_error( $result ) ? $result->get_error_message() : null,
+		);
+	}
+}

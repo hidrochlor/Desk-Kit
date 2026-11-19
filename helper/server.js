@@ -1,0 +1,207 @@
+'use strict';
+
+/**
+ * Desk Studio helper: runs the Claude terminal for the Studio page.
+ *
+ * - Listens on 127.0.0.1 only (nothing outside this computer can connect).
+ * - A random token is made at start and written to .token. Studio's PHP page reads
+ *   it and hands it to the browser. A connection without the token is refused.
+ * - The page's address must be a local one (.local, .test, .localhost, localhost).
+ * - Starts `claude` inside wp-content and passes the keys back and forth.
+ */
+
+const fs = require( 'fs' );
+const os = require( 'os' );
+const path = require( 'path' );
+const http = require( 'http' );
+const crypto = require( 'crypto' );
+
+const pty = require( 'node-pty' );
+const { WebSocketServer } = require( 'ws' );
+
+const PORT = Number( process.env.DESK_PORT ) || 7681;
+const HOST = '127.0.0.1';
+const TOKEN_FILE = path.join( __dirname, '.token' );
+// helper -> desk-studio -> plugins -> wp-content
+const WORKDIR = process.env.DESK_CWD || path.resolve( __dirname, '..', '..', '..' );
+const LOCAL_HOST = /(^|\.)(local|test|localhost)$|^localhost$/;
+
+function isFile( file ) {
+	try {
+		return fs.statSync( file ).isFile();
+	} catch ( error ) {
+		return false;
+	}
+}
+
+// Finds claude.exe on PATH, then in the places the installer uses.
+function findClaude() {
+	if ( process.env.DESK_COMMAND ) {
+		return process.env.DESK_COMMAND;
+	}
+
+	const win = process.platform === 'win32';
+	const names = win ? [ 'claude.exe', 'claude.cmd' ] : [ 'claude' ];
+	const folders = ( process.env.PATH || '' ).split( path.delimiter ).filter( Boolean );
+
+	if ( win ) {
+		const home = os.homedir();
+		folders.push(
+			path.join( home, '.local', 'bin' ),
+			path.join( process.env.APPDATA || '', 'SPB_Data', '.local', 'bin' )
+		);
+	}
+
+	for ( const folder of folders ) {
+		for ( const name of names ) {
+			const candidate = path.join( folder, name );
+			if ( isFile( candidate ) ) {
+				return candidate;
+			}
+		}
+	}
+
+	return null;
+}
+
+function originAllowed( origin ) {
+	try {
+		return LOCAL_HOST.test( new URL( origin ).hostname );
+	} catch ( error ) {
+		return false;
+	}
+}
+
+const token = crypto.randomBytes( 24 ).toString( 'hex' );
+fs.writeFileSync( TOKEN_FILE, JSON.stringify( { port: PORT, token } ) );
+
+const command = findClaude();
+
+if ( ! command ) {
+	console.error( 'Could not find claude. Run "claude --version" in PowerShell first.' );
+	process.exit( 1 );
+}
+
+const server = http.createServer( ( request, response ) => {
+	response.writeHead( 404 );
+	response.end();
+} );
+
+const wss = new WebSocketServer( { noServer: true } );
+
+server.on( 'upgrade', ( request, socket, head ) => {
+	const url = new URL( request.url, 'http://localhost' );
+	const good =
+		url.searchParams.get( 'token' ) === token && originAllowed( request.headers.origin || '' );
+
+	if ( ! good ) {
+		socket.write( 'HTTP/1.1 403 Forbidden\r\n\r\n' );
+		socket.destroy();
+		return;
+	}
+
+	wss.handleUpgrade( request, socket, head, ( ws ) => wss.emit( 'connection', ws, url ) );
+} );
+
+// /watch: tells the Studio page when theme files change on disk.
+const watchers = new Set();
+let watchTimer = null;
+
+function startWatching() {
+	const folders = [ 'themes/desk-theme', 'plugins/desk-runtime/schema' ].map( ( rel ) => path.join( WORKDIR, rel ) );
+
+	folders.forEach( ( folder ) => {
+		if ( ! fs.existsSync( folder ) ) {
+			return;
+		}
+
+		try {
+			fs.watch( folder, { recursive: true }, ( event, filename ) => {
+				// The compiled stylesheet is written by Studio itself. Reacting to it would loop.
+				if ( filename && /(^|[\\/])main\.css$/.test( filename ) ) {
+					return;
+				}
+
+				clearTimeout( watchTimer );
+				watchTimer = setTimeout( () => {
+					watchers.forEach( ( client ) => client.readyState === client.OPEN && client.send( '{"t":"changed"}' ) );
+				}, 120 );
+			} );
+		} catch ( error ) {
+			console.error( 'Could not watch ' + folder + ': ' + error.message );
+		}
+	} );
+}
+
+wss.on( 'connection', ( ws, url ) => {
+	if ( url.pathname === '/watch' ) {
+		watchers.add( ws );
+		ws.on( 'close', () => watchers.delete( ws ) );
+		return;
+	}
+
+	const cols = Number( url.searchParams.get( 'cols' ) ) || 100;
+	const rows = Number( url.searchParams.get( 'rows' ) ) || 30;
+
+	const shell = pty.spawn( command, [], {
+		name: 'xterm-256color',
+		cols,
+		rows,
+		cwd: WORKDIR,
+		env: process.env,
+	} );
+
+	shell.onData( ( data ) => {
+		if ( ws.readyState === ws.OPEN ) {
+			ws.send( data );
+		}
+	} );
+
+	shell.onExit( ( { exitCode } ) => {
+		if ( ws.readyState === ws.OPEN ) {
+			ws.send( '\r\n[claude exited with code ' + exitCode + ']\r\n' );
+			ws.close();
+		}
+	} );
+
+	ws.on( 'message', ( raw ) => {
+		let message;
+
+		try {
+			message = JSON.parse( raw.toString() );
+		} catch ( error ) {
+			return;
+		}
+
+		if ( message.t === 'in' && typeof message.d === 'string' ) {
+			shell.write( message.d );
+		} else if ( message.t === 'resize' && message.cols > 0 && message.rows > 0 ) {
+			shell.resize( Math.floor( message.cols ), Math.floor( message.rows ) );
+		}
+	} );
+
+	ws.on( 'close', () => {
+		try {
+			shell.kill();
+		} catch ( error ) {
+			// Already gone.
+		}
+	} );
+} );
+
+server.listen( PORT, HOST, () => {
+	startWatching();
+	console.log( 'Desk Studio helper running on ' + HOST + ':' + PORT );
+	console.log( 'Starting: ' + command );
+	console.log( 'In folder: ' + WORKDIR );
+	console.log( 'Leave this window open while you use Studio. Close it to stop.' );
+} );
+
+process.on( 'exit', () => {
+	try {
+		fs.unlinkSync( TOKEN_FILE );
+	} catch ( error ) {
+		// Fine.
+	}
+} );
+process.on( 'SIGINT', () => process.exit( 0 ) );

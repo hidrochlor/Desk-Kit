@@ -1,0 +1,12 @@
+{
+  "name": "desk-studio-helper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs the Claude terminal for Desk Studio. Local only.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "node-pty": "1.1.0",
+    "ws": "8.18.0"
+  }
+}
