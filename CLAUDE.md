@@ -1,0 +1,56 @@
+# Desk Studio: project notes for Claude Code
+
+Read this first. It replaces the chat history from the session that built this.
+
+## What this is
+Desk Studio is Victor's personal, local-only WordPress plugin: a visual studio inside WP admin. He uses it to rebuild his site themadcopywriter.com. It is never deployed.
+
+Parts:
+- Live canvas: an iframe of the site (`?desk-preview=1`, admin bar hidden), with width pills and drag grips.
+- Three bottom code panes: HTML, Styles (SCSS), Script.
+- A Claude Code terminal on the right (xterm.js to a local Node helper that runs the real `claude` CLI; no API key).
+- Left rail: Structure, Parts, Templates, Artefacts. Bottom: toggle editors, toggle Claude, Settings (design tokens modal), exit.
+
+## Repos and deploy
+- This repo (`hidrochlor/Desk-Studio`) = the plugin `wp-content/plugins/desk-studio`. Not deployed.
+- Site repo (`hidrochlor/TheMadCopywriter`, main) is rooted at `wp-content`. It tracks only `themes/desk-theme/` and `plugins/desk-runtime/`. Hostinger auto-deploys it to `public_html/staging/wp-content`.
+- NEVER point deploys at the live site or push to live without Victor saying so.
+- Local site: Local by Flywheel, themadcopywriter.local, PHP 8.2, WP 7.1.x, Windows 11.
+- Never commit `helper/node_modules/` or `helper/.token`.
+
+## Rules
+- Block theme: `parts/`, `templates/`, `theme.json`. Native Gutenberg blocks with BEM class names.
+- A part named `x` = `parts/x.html` + `styles/components/_x.scss` + `assets/js/components/x.js`.
+- SCSS is compiled by scssphp (vendored) into `assets/css/main.css` from `_tokens.scss` + all `styles/components/_*.scss`. Compiled CSS is committed because the live server cannot compile.
+- Never overwrite the user's `_tokens.scss` (Design settings write it).
+- Local only: the plugin refuses to run on non-local hosts (`Desk_Studio_Guard`).
+
+## Code layout
+PHP (`src/`), one class per file, autoloaded by `class-studio-loader.php` (`Desk_Studio_Foo_Bar` -> `class-studio-foo-bar.php`). `Desk_Studio_Services` builds things lazily. Main classes: Plugin, Page, Files, Components, Templates, Compiler, Design, Build_Api, Guard.
+- REST namespace `desk-studio/v1`: tree, file (GET/PUT with mtime 409 conflict check), components, templates, compile, design, state, helper.
+- `state` = md5 of editable file path:mtime. `main.css` is excluded.
+
+JS (`assets/js/`), one class per file under `window.DeskStudio`, loaded in dependency order by `Desk_Studio_Page`: Api, Layout, BlockParser, StructureTree, FileTree, NewRow, PartList, TemplateList, EditorPane, EditorPanels, Canvas (+CanvasResizer), SidePanels, Watcher, DesignPanel, Terminal, app.js (class `Studio` wires everything).
+
+Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local origin check. `/` = pty running claude in wp-content. `/watch` = pushes `{"t":"changed"}` on file changes (ignores `main.css`). Start with `helper/start-helper.cmd`. Restart it after changing `server.js`.
+
+## Behaviours to keep
+- No autosave. Save with Ctrl+S only. Style saves swap the stylesheet without reloading the canvas; other saves reload it.
+- Structure panel shows the open TEMPLATE as a tree (section > div > heading). It starts collapsed and does not change when other files open. Clicking a row only highlights it and opens the matching file at that line. Part rows expand to show the part's contents.
+- Artefacts tree: all folders collapsed, generated files hidden.
+- Never let the compile write `main.css` when the output is unchanged (it caused a refresh loop).
+- Panel widths are remembered in localStorage `deskStudioLayout`. A panel with no width resets all widths.
+
+## Parked / ideas, not requested yet
+- Click-to-select elements on the canvas.
+- Real `portfolio` schema (13 ACF keys) in `plugins/desk-runtime/schema`.
+- Header/footer builder settings; Google Fonts loading.
+- Chat panel (stream-json) was tried and removed at Victor's request; old code is not in this repo.
+- Repeat the live-site deploy later, with a backup first.
+
+## How to work with Victor
+- Direct and terse. Explain a situation in plain words before asking him to decide.
+- OOP-style design, modular code.
+- Avoid jargon; explain unfamiliar terms.
+- Point out gaps proactively.
+- End each step with a commit message in your notes (say "nothing to commit" if so). Commit to `main` only when he asks.
