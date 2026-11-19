@@ -16,7 +16,8 @@
 	class BlockActions {
 		static NAME = /^[a-z][a-z0-9-]*(__[a-z0-9-]+)?(--[a-z0-9-]+)?$/;
 
-		// app: { openFile(file), onDone(file, line), onMessage(text), createPart(name), renamePart(from, to), styles(file) }
+		// app: { openFile(file), onDone(file, line), onMessage(text, isError = true), partNames(),
+		//        createPart(name), renamePart(from, to), styles(file) -> Styles pane or null }
 		constructor( { editors, structure, app } ) {
 			this.editors = editors;
 			this.structure = structure;
@@ -60,7 +61,8 @@
 				return false;
 			}
 
-			const inside = Boolean( selected.inner ) && ( kind !== 'div' || selected.tag !== 'div' );
+			// Inside: a whole section, or an empty div. Everything else: right after the selection.
+			const inside = Boolean( selected.inner ) && ( selected.isTop || selected.count === 0 );
 			const where = inside ? selected.inner : selected;
 
 			if ( ! ( await this.app.openFile( where.file ) ) ) {
@@ -77,10 +79,7 @@
 			}
 
 			const holder = inside ? target : ds.BlockParser.parentOf( nodes, target );
-			const snippet = ds.BlockInserter.snippet( kind, {
-				base: BlockActions.base( selected.cls ),
-				level: BlockActions.headingLevel( nodes, holder ),
-			} );
+			const snippet = ds.BlockInserter.snippet( kind, { level: BlockActions.headingLevel( nodes, holder ) } );
 			const spot = inside ? BlockActions.insideEnd( text, target ) : { at: target.end, gap: true };
 
 			return this.write( where.file, text, [], spot, snippet );
@@ -198,36 +197,71 @@
 			} );
 		}
 
-		// ---- Rename ----
+		// ---- Name, class, Auto-BEM ----
 
-		// What the rename box starts with: a part's name, or the element's class.
-		static renameValue( entry ) {
-			return entry.isPart ? entry.select.partSlug : entry.cls;
-		}
-
-		// Part row: renames the part (files, classes, slug). Element: renames its class in its file
-		// (every copy, they share the class) and in its part's styles.
-		rename( entry, value ) {
+		// Part row: renames the part (files, classes, slug). Element: sets its Structure name,
+		// stored as WordPress's block name ("metadata":{"name"}) in the hidden marker, not in the HTML.
+		name( entry, value ) {
 			return this.run( async () => {
-				const name = String( value || '' ).trim().toLowerCase().replace( /\s+/g, '-' );
-				const old = BlockActions.renameValue( entry );
-
-				if ( ! name || name === old ) {
-					return false;
-				}
+				const name = String( value || '' ).trim();
 
 				if ( entry.isPart ) {
-					if ( ! /^[a-z][a-z0-9-]{0,40}$/.test( name ) ) {
-						this.app.onMessage( 'A part name uses lowercase letters, numbers and dashes.' );
+					const slug = BlockActions.slug( name );
+
+					if ( ! slug || slug === entry.label ) {
 						return false;
 					}
 
-					await this.app.renamePart( old, name );
+					await this.app.renamePart( entry.label, slug );
 					this.app.onDone( entry.file, entry.line );
 					return true;
 				}
 
-				if ( ! BlockActions.NAME.test( name ) ) {
+				if ( ! ( await this.app.openFile( entry.file ) ) ) {
+					return false;
+				}
+
+				const text = this.pane().value();
+				const node = ds.BlockParser.findLine( ds.BlockParser.parse( text ), entry.line );
+
+				if ( ! node ) {
+					return false;
+				}
+
+				const attrs = { ...node.attrs };
+				const metadata = { ...( attrs.metadata || {} ) };
+
+				if ( name ) {
+					metadata.name = name;
+				} else {
+					delete metadata.name;
+				}
+
+				if ( Object.keys( metadata ).length ) {
+					attrs.metadata = metadata;
+				} else {
+					delete attrs.metadata;
+				}
+
+				const marker = ds.BlockSync.marker( node.name, attrs, node.selfClosing );
+				this.pane().replaceText( text.slice( 0, node.start ) + marker + text.slice( node.openEnd ) );
+				await this.pane().saveFile();
+				this.app.onDone( entry.file, entry.line );
+				return true;
+			} );
+		}
+
+		// Sets or changes an element's BEM class. A new class goes on this element only; changing
+		// a class renames every copy in the file and its rules in the part's styles.
+		setClass( entry, value ) {
+			return this.run( async () => {
+				const cls = String( value || '' ).trim().replace( /^\./, '' );
+
+				if ( cls === entry.cls ) {
+					return false;
+				}
+
+				if ( ! BlockActions.NAME.test( cls ) ) {
 					this.app.onMessage( 'Use a BEM class: block, block__element or block--modifier (lowercase).' );
 					return false;
 				}
@@ -237,13 +271,27 @@
 				}
 
 				const html = this.pane();
-				html.replaceText( BlockActions.renameInHtml( html.value(), old, name ) );
+				const text = html.value();
 
-				const styles = await this.app.styles( entry.file );
+				if ( entry.cls ) {
+					html.replaceText( BlockActions.renameInHtml( text, entry.cls, cls ) );
 
-				if ( styles ) {
-					styles.replaceText( BlockActions.renameInScss( styles.value(), old, name ) );
-					await styles.saveFile();
+					const styles = await this.app.styles( entry.file );
+
+					if ( styles ) {
+						styles.replaceText( BlockActions.renameInScss( styles.value(), entry.cls, cls ) );
+						await styles.saveFile();
+					}
+				} else {
+					const node = ds.BlockParser.findLine( ds.BlockParser.parse( text ), entry.line );
+					const edit = node ? BlockActions.addClass( text, node, cls ) : null;
+
+					if ( ! edit ) {
+						this.app.onMessage( 'This element has no HTML tag to put a class on.' );
+						return false;
+					}
+
+					html.replaceText( ds.BlockSync.apply( text, [ edit ] ) );
 				}
 
 				await html.saveFile();
@@ -252,13 +300,158 @@
 			} );
 		}
 
+		// Auto-BEM on a section: the section gets the block class (the part's name, or its own
+		// name), every named element inside without a class gets block__name, and the part's
+		// styles get an empty rule for each. Elements without a name, or with a class already,
+		// are left alone, so running it again later only adds what is new.
+		autoBem( entry ) {
+			return this.run( async () => {
+				const file = entry.isPart ? entry.label : entry.file;
+				const block = BlockActions.slug( entry.isPart ? entry.label : entry.cls || entry.label );
+
+				if ( ! block ) {
+					this.app.onMessage( 'Name the section first: its name becomes the block class.' );
+					return false;
+				}
+
+				if ( ! ( await this.app.openFile( file ) ) ) {
+					return false;
+				}
+
+				const text = this.pane().value();
+				const nodes = ds.BlockParser.parse( text );
+				const root = entry.isPart ? ( nodes.length === 1 ? nodes[ 0 ] : null ) : ds.BlockParser.findLine( nodes, entry.line );
+
+				if ( ! root ) {
+					this.app.onMessage( 'Auto-BEM needs the part to have one outer element.' );
+					return false;
+				}
+
+				const has = ( node ) => BlockActions.htmlClass( text, node );
+				const rootClass = has( root ) || block;
+				const base = BlockActions.base( rootClass );
+				const edits = [];
+				const added = [];
+				let unnamed = 0;
+
+				if ( ! has( root ) ) {
+					edits.push( BlockActions.addClass( text, root, rootClass ) );
+					added.push( rootClass );
+				}
+
+				ds.BlockSync.walk( root.children, ( node ) => {
+					if ( has( node ) ) {
+						return true;
+					}
+
+					if ( ! node.label ) {
+						unnamed++;
+						return true;
+					}
+
+					const cls = base + '__' + BlockActions.slug( node.label );
+					const edit = BlockActions.addClass( text, node, cls );
+
+					if ( edit ) {
+						edits.push( edit );
+						added.push( cls );
+					}
+
+					return true;
+				} );
+
+				const unique = [ ...new Set( added ) ];
+
+				if ( ! edits.length ) {
+					this.app.onMessage( unnamed ? 'Nothing to do: name the elements first (' + unnamed + ' without a name).' : 'Every element already has a class.' );
+					return false;
+				}
+
+				this.pane().replaceText( ds.BlockSync.apply( text, edits.filter( Boolean ) ) );
+
+				const styles = await this.app.styles( file );
+
+				if ( styles ) {
+					styles.replaceText( BlockActions.addRules( styles.value(), base, unique ) );
+					await styles.saveFile();
+				}
+
+				await this.pane().saveFile();
+				this.app.onDone( entry.file, entry.line );
+				this.app.onMessage( 'Auto-BEM: ' + unique.length + ' class' + ( unique.length === 1 ? '' : 'es' ) + ' added' + ( unnamed ? ', ' + unnamed + ' unnamed element' + ( unnamed === 1 ? '' : 's' ) + ' skipped.' : '.' ), false );
+				return true;
+			} );
+		}
+
+		// The first own (not WordPress) class on a block's HTML tag, read from the HTML itself.
+		static htmlClass( text, node ) {
+			const open = node.selfClosing ? null : text.slice( node.openEnd ).match( /^\s*<[a-zA-Z][\w-]*([^>]*)>/ );
+			return open ? ds.BlockSync.classOf( open[ 1 ] ).split( ' ' )[ 0 ] : '';
+		}
+
+		// "Lead text" -> "lead-text".
+		static slug( name ) {
+			return String( name || '' )
+				.toLowerCase()
+				.replace( /[^a-z0-9]+/g, '-' )
+				.replace( /^-+|-+$/g, '' )
+				.replace( /^[^a-z]+/, '' );
+		}
+
+		// An edit that adds a class to a block's own HTML tag, or null if it has none.
+		static addClass( text, node, cls ) {
+			const open = text.slice( node.openEnd ).match( /^(\s*<[a-zA-Z][\w-]*)([^>]*)>/ );
+
+			if ( node.selfClosing || ! open ) {
+				return null;
+			}
+
+			const at = node.openEnd + open[ 1 ].length;
+			const attrs = open[ 2 ];
+			const existing = attrs.match( /(\sclass=")([^"]*)"/ );
+
+			if ( existing ) {
+				const from = at + existing.index + existing[ 1 ].length;
+				const list = existing[ 2 ];
+				return { from, to: from + list.length, text: ( list ? list + ' ' : '' ) + cls };
+			}
+
+			return { from: at, to: at, text: ' class="' + cls + '"' };
+		}
+
+		// Adds empty nested rules for new classes to the block's rule (made if missing).
+		static addRules( scss, base, classes ) {
+			const missing = classes.filter( ( cls ) => ! ds.ScssLocator.find( scss, cls ) );
+			const elements = missing.filter( ( cls ) => cls !== base ).map( ( cls ) => cls.slice( base.length ) );
+			const nested = elements.map( ( tail ) => '\t&' + tail + ' {\n\t}\n' ).join( '\n' );
+			const start = scss.search( new RegExp( '(^|\\n)\\.' + base.replace( /[-]/g, '\\-' ) + '\\s*\\{' ) );
+
+			if ( start < 0 ) {
+				return scss.replace( /\s*$/, '' ) + ( scss.trim() ? '\n\n' : '' ) + '.' + base + ' {\n' + nested + '}\n';
+			}
+
+			if ( ! nested ) {
+				return scss;
+			}
+
+			// The closing brace of .base { ... }.
+			let depth = 0;
+
+			for ( let i = scss.indexOf( '{', start ); i < scss.length; i++ ) {
+				if ( scss[ i ] === '{' ) {
+					depth++;
+				} else if ( scss[ i ] === '}' && --depth === 0 ) {
+					const before = scss.slice( 0, i ).replace( /\s*$/, '' );
+					return before + '\n\n' + nested + scss.slice( i );
+				}
+			}
+
+			return scss;
+		}
+
 		// The class and its modifiers (and, for a block, its elements) in class="" and "className".
 		static renameInHtml( text, old, name ) {
 			const swap = ( list ) => list.split( /(\s+)/ ).map( ( token ) => BlockActions.swapClass( token, old, name ) ).join( '' );
-
-			if ( ! old ) {
-				return text; // A row without a class: nothing to rename.
-			}
 
 			return text.replace( /((?:\sclass=|"className":)")([^"]*)"/g, ( _, head, list ) => head + swap( list ) + '"' );
 		}

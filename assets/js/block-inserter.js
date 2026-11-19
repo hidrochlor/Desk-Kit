@@ -1,61 +1,38 @@
 ( function ( ds ) {
 	'use strict';
 
-	// The insert buttons in the canvas bar (section, div, heading, image, link), and the markup
-	// each one writes. BlockActions decides where it goes.
-	// The markup is kept lean: native blocks, one element each, BEM classes named after the block
-	// they sit in (inside .card: card__title), no layout extras. A new section comes with its
-	// own h2 so it is a real, named section for screen readers.
+	// The insert buttons in the canvas bar (div, heading, paragraph, image, link; section is a
+	// new part), and the markup each writes. BlockActions decides where it goes.
+	// Elements come without classes and without styles: build the structure first, name the
+	// rows in Structure, then Auto-BEM gives them their classes.
 	class BlockInserter {
-		static snippet( kind, { base = 'block', level = 2 } = {} ) {
-			const heading = ( cls, label ) => {
-				const attrs = level === 2 ? { className: cls } : { level, className: cls };
-
-				return [
-					BlockInserter.marker( 'heading', attrs ),
-					'<h' + level + ' class="wp-block-heading ' + cls + '">' + label + '</h' + level + '>',
-					'<!-- /wp:heading -->',
-				].join( '\n' );
-			};
-
+		static snippet( kind, { level = 2 } = {} ) {
 			switch ( kind ) {
-				case 'section':
-					return [
-						BlockInserter.marker( 'group', { tagName: 'section', className: base } ),
-						'<section class="wp-block-group ' + base + '">' + heading( base + '__title', 'Section title' ) + '</section>',
-						'<!-- /wp:group -->',
-					].join( '\n' );
-
 				case 'div':
-					return [
-						BlockInserter.marker( 'group', { className: base + '__group' } ),
-						'<div class="wp-block-group ' + base + '__group"></div>',
-						'<!-- /wp:group -->',
-					].join( '\n' );
+					return [ '<!-- wp:group -->', '<div class="wp-block-group"></div>', '<!-- /wp:group -->' ].join( '\n' );
 
 				case 'heading':
-					return heading( base + '__title', 'Heading' );
+					return [
+						level === 2 ? '<!-- wp:heading -->' : '<!-- wp:heading {"level":' + level + '} -->',
+						'<h' + level + ' class="wp-block-heading">Heading</h' + level + '>',
+						'<!-- /wp:heading -->',
+					].join( '\n' );
+
+				case 'paragraph':
+					return [ '<!-- wp:paragraph -->', '<p>Paragraph text.</p>', '<!-- /wp:paragraph -->' ].join( '\n' );
 
 				case 'image':
 					return [
-						BlockInserter.marker( 'image', { className: base + '__image' } ),
-						'<figure class="wp-block-image ' + base + '__image"><img src="" alt="Describe this image"/></figure>',
+						'<!-- wp:image -->',
+						'<figure class="wp-block-image"><img src="" alt="Describe this image"/></figure>',
 						'<!-- /wp:image -->',
 					].join( '\n' );
 
 				case 'link':
-					return [
-						BlockInserter.marker( 'paragraph', { className: base + '__link' } ),
-						'<p class="' + base + '__link"><a href="#">Link text</a></p>',
-						'<!-- /wp:paragraph -->',
-					].join( '\n' );
+					return [ '<!-- wp:paragraph {"metadata":{"name":"Link"}} -->', '<p><a href="#">Link text</a></p>', '<!-- /wp:paragraph -->' ].join( '\n' );
 			}
 
 			return '';
-		}
-
-		static marker( name, attrs ) {
-			return '<!-- wp:' + name + ' ' + JSON.stringify( attrs ) + ' -->';
 		}
 
 		constructor( bar, editors, actions ) {

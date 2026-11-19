@@ -146,6 +146,7 @@ class Desk_Studio_Page {
 			'section'  => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/>',
 			'div'      => '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.5"/>',
 			'heading'  => '<path d="M6 5v14M18 5v14M6 12h12"/>',
+			'paragraph' => '<path d="M13 4v16M17 4v16M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/>',
 			'image'    => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-9 8"/>',
 			'link'     => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
 			'save'     => '<path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
@@ -158,7 +159,7 @@ class Desk_Studio_Page {
 	public function render() {
 		$icons = array();
 
-		foreach ( array( 'box', 'folder', 'terminal', 'sliders', 'exit', 'desktop', 'tablet', 'phone', 'reload', 'plus', 'close', 'panels', 'tree', 'layout', 'section', 'div', 'heading', 'image', 'link', 'save', 'deploy' ) as $name ) {
+		foreach ( array( 'box', 'folder', 'terminal', 'sliders', 'exit', 'desktop', 'tablet', 'phone', 'reload', 'plus', 'close', 'panels', 'tree', 'layout', 'section', 'div', 'heading', 'paragraph', 'image', 'link', 'save', 'deploy' ) as $name ) {
 			$icons[ $name ] = $this->icon( $name );
 		}
 		?>
@@ -222,18 +223,17 @@ class Desk_Studio_Page {
 					<?php endforeach; ?>
 				</section>
 				<div class="ds-canvasbar">
-					<span></span>
+					<div class="ds-seg" id="ds-viewports">
+						<button type="button" class="ds-iconbtn is-active" data-width="" title="Desktop"><?php echo $icons['desktop']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+						<button type="button" class="ds-iconbtn" data-width="768" title="Tablet 768"><?php echo $icons['tablet']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+						<button type="button" class="ds-iconbtn" data-width="390" title="Phone 390"><?php echo $icons['phone']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+					</div>
 					<div class="ds-seg" id="ds-inserts">
-						<?php foreach ( array( 'section', 'div', 'heading', 'image', 'link' ) as $insert ) : ?>
+						<?php foreach ( array( 'section', 'div', 'heading', 'paragraph', 'image', 'link' ) as $insert ) : ?>
 							<button type="button" class="ds-iconbtn" data-insert="<?php echo esc_attr( $insert ); ?>" title="Insert <?php echo esc_attr( $insert ); ?>"><?php echo $icons[ $insert ]; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 						<?php endforeach; ?>
 					</div>
 					<div class="ds-canvasbar__end">
-						<div class="ds-seg" id="ds-viewports">
-							<button type="button" class="ds-iconbtn is-active" data-width="" title="Desktop"><?php echo $icons['desktop']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-							<button type="button" class="ds-iconbtn" data-width="768" title="Tablet 768"><?php echo $icons['tablet']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-							<button type="button" class="ds-iconbtn" data-width="390" title="Phone 390"><?php echo $icons['phone']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-						</div>
 						<button type="button" class="ds-iconbtn" id="ds-reload" title="Reload canvas"><?php echo $icons['reload']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 						<button type="button" class="ds-iconbtn" id="ds-save-all" title="Save all (Ctrl+S)"><?php echo $icons['save']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 						<button type="button" class="ds-iconbtn" id="ds-deploy" title="Deploy (coming soon)" disabled><?php echo $icons['deploy']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>

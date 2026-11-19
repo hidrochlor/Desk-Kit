@@ -25,24 +25,26 @@
 
 			this.structure = new ds.StructureTree( root.querySelector( '#ds-structure' ), root.querySelector( '#ds-structure-title' ), {
 				onSelect: ( hit ) => {
-					this.picker.mark( hit.cls, hit.index );
+					this.picker.mark( this.structure.pathOf( hit.key ) );
 					this.selectNode( hit, false );
 				},
 				loadPart: ( slug ) => this.textOf( THEME + 'parts/' + slug + '.html' ),
 				onMove: ( source, target, position ) => this.actions.move( source, target, position ),
 				canMove: ( source, target, position ) => this.actions.moveProblem( source, target, position ),
 				onDelete: ( entry ) => this.actions.remove( entry ),
-				onRename: ( entry, value ) => this.actions.rename( entry, value ),
+				onName: ( entry, value ) => this.actions.name( entry, value ),
+				onClass: ( entry, value ) => this.actions.setClass( entry, value ),
+				onAutoBem: ( entry ) => this.actions.autoBem( entry ),
 			} );
 
-			// Insert, move, rename and delete whole blocks. Each saves the file it changed.
+			// Insert, move, name, class, Auto-BEM and delete. Each saves the files it changed.
 			this.actions = new ds.BlockActions( {
 				editors: this.editors,
 				structure: this.structure,
 				app: {
 					openFile: ( file ) => this.openSource( file ),
 					onDone: ( file, line ) => this.afterEdit( file, line ),
-					onMessage: ( message ) => this.editors.pane( 'html' ).setStatus( message, true ),
+					onMessage: ( message, isError = true ) => this.editors.pane( 'html' ).setStatus( message, isError ),
 					partNames: () => new Set( this.parts.items.map( ( part ) => part.name ) ),
 					createPart: ( name ) => this.createPart( name ),
 					renamePart: ( from, to ) => this.renamePart( from, to ),
@@ -52,9 +54,9 @@
 
 			// Click-to-select on the canvas: the same as clicking that element's Structure row.
 			this.picker = new ds.CanvasPicker( root.querySelector( '#ds-frame' ), {
-				known: () => this.structure.classes(),
-				onPick: ( { cls, index } ) => {
-					const hit = this.structure.selectClass( cls, index );
+				resolve: ( path ) => this.structure.resolvePath( path ),
+				onPick: ( key ) => {
+					const hit = this.structure.selectKey( key );
 
 					if ( hit ) {
 						this.selectNode( hit, false );
@@ -271,7 +273,7 @@
 			const hit = this.structure.selectAt( file, line );
 
 			if ( hit ) {
-				this.picker.mark( hit.cls, hit.index, false );
+				this.picker.mark( this.structure.pathOf( hit.key ), false );
 				this.selectNode( hit );
 			} else {
 				this.picker.clear();

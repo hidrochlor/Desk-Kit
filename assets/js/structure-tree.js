@@ -6,18 +6,39 @@
 	// A part is shown as its own outer element (e.g. <section> Hero), with what is inside the
 	// part file nested under it. Header and footer are left out: they open from Templates.
 	//
-	// Rows can be dragged: drop on the top or bottom edge of a row to put the element before or
-	// after it, in the middle of a section or div to put it inside. The selected row has rename
-	// and delete buttons. Keys: Delete removes, F2 (or a double click) renames, arrows move
-	// through the rows and open or close them.
+	// A row reads its name (given here, stored as WordPress's block name, not in the HTML), else
+	// its BEM class, else what it is (Div, Heading, Paragraph). Its class is shown dimmed.
+	// The selected row has buttons: Name, Class, Auto-BEM (sections), Delete.
+	// Rows can be dragged: top or bottom edge = before or after, middle of a section or div = inside.
+	// Keys: F2 names, Delete removes, arrows move through the rows and open or close them.
 	class StructureTree {
 		static HIDDEN_PARTS = [ 'header', 'footer' ];
 		static SKIPPED_TAGS = [ 'main' ];
 
-		// "hero__title" -> "Title", "site__main" -> "Main", "cards" -> "Cards", "post-title" -> "Post Title".
+		static ICONS = {
+			name: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+			class: '<path d="M10 4L7 20M17 4l-3 16M5 9h15M4 15h15"/>',
+			bem: '<path d="M5 19L15 9M14 4v3M14 11v3M10 7.5h-3M21 7.5h-3M17 5l2-2M17 10l2 2"/>',
+			delete: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+		};
+
+		static TYPES = { paragraph: 'Paragraph', heading: 'Heading', image: 'Image', list: 'List', 'list-item': 'Item', quote: 'Quote', buttons: 'Buttons', button: 'Button' };
+
+		// Name, else "hero__title" -> "Title", else what it is: "Div", "Section", "Heading".
 		static label( node ) {
-			const name = node.cls ? node.cls.split( '__' ).pop().replace( /--.*$/, '' ) : node.block;
-			return StructureTree.words( name );
+			if ( node.label ) {
+				return node.label;
+			}
+
+			if ( node.cls ) {
+				return StructureTree.words( node.cls.split( '__' ).pop().replace( /--.*$/, '' ) );
+			}
+
+			if ( node.block === 'group' ) {
+				return StructureTree.words( node.tag );
+			}
+
+			return StructureTree.TYPES[ node.block ] || StructureTree.words( node.block );
 		}
 
 		static words( name ) {
@@ -28,23 +49,14 @@
 				.join( ' ' );
 		}
 
-		static ICONS = {
-			rename: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
-			delete: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
-		};
-
-		// onSelect(select), loadPart(slug) -> text, onMove(source, target, position),
-		// canMove(source, target, position) -> '' or why not, onDelete(entry), onRename(entry, value).
-		constructor( container, titleEl, { onSelect, loadPart, onMove, canMove, onDelete, onRename } ) {
+		// handlers: onSelect(select), loadPart(slug) -> text, onMove(source, target, position),
+		// canMove(...) -> '' or why not, onDelete(entry), onName(entry, value), onClass(entry, value),
+		// onAutoBem(entry).
+		constructor( container, titleEl, handlers ) {
 			this.container = container;
 			this.titleEl = titleEl;
-			this.onSelect = onSelect;
-			this.loadPart = loadPart;
-			this.onMove = onMove;
-			this.canMove = canMove;
-			this.onDelete = onDelete;
-			this.onRename = onRename;
-			this.renaming = '';
+			this.on = handlers;
+			this.loadPart = handlers.loadPart;
 			this.open = new Set();
 			this.active = '';
 			this.partCache = new Map();
@@ -54,6 +66,7 @@
 			this.timer = null;
 			this.partTimer = null;
 			this.dragKey = '';
+			this.editing = null; // { key, mode: 'name' | 'class' }
 
 			container.tabIndex = 0;
 			container.setAttribute( 'role', 'tree' );
@@ -152,17 +165,17 @@
 		// ---- Rows as data ----
 
 		// Every row in page order, open or closed. Each entry:
-		//   key, select (what clicking it does), tag, cls, isPart,
+		//   key, select (what clicking it does), tag, cls, label, isPart, isTop, count (children),
 		//   file + line: where the element's own block is ('' = the template, else a part slug),
 		//   inner: { file, line } of the block that holds its children, or null if it holds none.
 		entries() {
 			const list = [];
-			const walk = ( nodes, prefix, file ) => this.items( nodes, prefix, file ).forEach( ( { key, view } ) => {
-				list.push( { key, ...view.entry, select: view.select } );
-				walk( view.children, key, view.childPart );
+			const walk = ( nodes, prefix, file, depth ) => this.items( nodes, prefix, file ).forEach( ( { key, view } ) => {
+				list.push( { key, ...view.entry, isTop: depth === 0, count: view.children.length, select: view.select } );
+				walk( view.children, key, view.childPart, depth + 1 );
 			} );
 
-			walk( this.nodes, '', '' );
+			walk( this.nodes, '', '', 0 );
 			return list;
 		}
 
@@ -188,32 +201,39 @@
 			return best;
 		}
 
-		// The classes a row can be found by (for click-to-select on the canvas).
+		// The classes on the page (so a new part's name does not clash with one).
 		classes() {
-			return new Set( this.entries().map( ( item ) => item.select.cls ).filter( Boolean ) );
+			return new Set( this.entries().map( ( item ) => item.cls ).filter( Boolean ) );
 		}
 
-		// Which copy of its class a row is: the 2nd .card__title is 1. Also how many there are.
+		// Which copy of its class a row is (for the note to Claude): the 2nd .card__title is 1.
 		copyOf( key, cls ) {
-			const same = this.entries().filter( ( item ) => item.select.cls === cls );
+			if ( ! cls ) {
+				return { index: 0, count: 1 };
+			}
+
+			const same = this.entries().filter( ( item ) => item.cls === cls );
 			return { index: Math.max( 0, same.findIndex( ( item ) => item.key === key ) ), count: same.length };
 		}
 
-		// Canvas click: select the row for this copy of a class. Returns what the row selects, or null.
-		selectClass( cls, index ) {
-			const same = this.entries().filter( ( item ) => item.select.cls === cls );
-			const i = Math.min( index, same.length - 1 );
+		// What selecting a row does: { line, htmlLine, cls, partSlug, key, index, count }.
+		selection( key ) {
+			const item = this.byKey.get( key ) || this.entry( key );
+			return item ? { ...item.select, key, ...this.copyOf( key, item.cls ) } : null;
+		}
 
-			if ( i < 0 ) {
+		// Selects a row by key (canvas click). Returns its selection, or null.
+		selectKey( key ) {
+			if ( ! this.byKey.has( key ) ) {
 				return null;
 			}
 
-			this.activate( same[ i ].key );
-			return { ...same[ i ].select, index: i, count: same.length };
+			this.activate( key );
+			return this.selection( key );
 		}
 
 		// After an insert or move: select the element whose block starts on this line of this file.
-		// line 0 clears the selection. Returns what the row selects, or null.
+		// line 0 clears the selection. Returns its selection, or null.
 		selectAt( file, line ) {
 			const hit = line ? this.entries().find( ( item ) => item.file === file && item.line === line ) : null;
 
@@ -224,7 +244,89 @@
 			}
 
 			this.activate( hit.key );
-			return { ...hit.select, ...this.copyOf( hit.key, hit.select.cls ) };
+			return this.selection( hit.key );
+		}
+
+		// ---- Rows and the canvas page ----
+		// Each block renders one element, in order, so a row's key is also its place in the page:
+		// key "1.2.0" = 2nd child of .wp-site-blocks, its 3rd child, its 1st child. A part adds one
+		// level: its wrapper element holds the part's own outer element.
+
+		// Page position (child indexes from the page root) -> { key, used } of the deepest row it
+		// reaches; used = how many steps of the position belong to that row's element.
+		resolvePath( path ) {
+			let list = this.nodes;
+			let prefix = '';
+			let best = null;
+			let i = 0;
+
+			while ( i < path.length ) {
+				const index = path[ i ];
+				const node = list[ index ];
+
+				if ( ! node ) {
+					break;
+				}
+
+				const key = prefix === '' ? String( index ) : prefix + '.' + index;
+				i++;
+
+				if ( node.part ) {
+					if ( StructureTree.HIDDEN_PARTS.includes( node.part ) ) {
+						break;
+					}
+
+					const inside = this.partCache.get( node.part ) || [];
+					const outer = inside.length === 1 ? inside[ 0 ] : null;
+
+					if ( outer && i < path.length ) {
+						i++; // wrapper -> the part's own element
+					}
+
+					list = outer ? outer.children : inside;
+				} else {
+					list = node.children;
+				}
+
+				if ( this.byKey.has( key ) ) {
+					best = { key, used: i };
+				}
+
+				prefix = key;
+			}
+
+			return best;
+		}
+
+		// A row's place in the page (see resolvePath), or null.
+		pathOf( key ) {
+			const path = [];
+			let list = this.nodes;
+
+			for ( const index of key.split( '.' ).map( Number ) ) {
+				const node = list[ index ];
+
+				if ( ! node ) {
+					return null;
+				}
+
+				path.push( index );
+
+				if ( node.part ) {
+					const inside = this.partCache.get( node.part ) || [];
+					const outer = inside.length === 1 ? inside[ 0 ] : null;
+
+					if ( outer ) {
+						path.push( 0 );
+					}
+
+					list = outer ? outer.children : inside;
+				} else {
+					list = node.children;
+				}
+			}
+
+			return path;
 		}
 
 		clear() {
@@ -287,14 +389,14 @@
 					children: node.children,
 					select: { line: node.line, htmlLine: node.htmlLine, cls: node.cls, partSlug: file },
 					childPart: file,
-					entry: { file, line: node.line, inner: holds( node ) ? { file, line: node.line } : null, tag: node.tag, cls: node.cls, isPart: false },
+					entry: { file, line: node.line, inner: holds( node ) ? { file, line: node.line } : null, tag: node.tag, cls: node.cls, label: node.label, isPart: false },
 				};
 			}
 
 			const inside = this.partCache.get( node.part ) || [];
 			const outer = inside.length === 1 ? inside[ 0 ] : null;
 			const tag = outer ? outer.tag : node.tag;
-			const cls = outer ? outer.cls : node.part;
+			const cls = outer ? outer.cls : '';
 
 			return {
 				tag,
@@ -303,7 +405,16 @@
 				select: { line: outer ? outer.line : 1, htmlLine: outer ? outer.htmlLine : 1, cls, partSlug: node.part },
 				childPart: node.part,
 				isPart: true,
-				entry: { file, line: node.line, inner: outer && holds( outer ) ? { file: node.part, line: outer.line } : null, tag, cls, isPart: true },
+				entry: {
+					file,
+					line: node.line,
+					inner: outer && holds( outer ) ? { file: node.part, line: outer.line } : null,
+					outer: outer ? { file: node.part, line: outer.line } : null,
+					tag,
+					cls,
+					label: node.part,
+					isPart: true,
+				},
 			};
 		}
 
@@ -312,11 +423,12 @@
 			const line = document.createElement( 'div' );
 			const expandable = view.children.length > 0;
 			const isOpen = this.open.has( key );
+			const editing = this.editing && this.editing.key === key ? this.editing.mode : '';
 
 			wrap.setAttribute( 'role', 'none' );
 			line.className = 'ds-node' + ( this.active === key ? ' is-active' : '' ) + ( view.isPart ? ' is-part' : '' );
 			line.dataset.key = key;
-			line.draggable = true;
+			line.draggable = ! editing;
 			line.setAttribute( 'role', 'treeitem' );
 			line.setAttribute( 'aria-selected', String( this.active === key ) );
 
@@ -325,7 +437,7 @@
 			}
 
 			line.style.paddingLeft = 6 + depth * 14 + 'px';
-			line.title = view.select.cls ? '.' + view.select.cls : '';
+			line.title = view.select.cls ? '.' + view.select.cls : 'No class yet';
 
 			const arrow = document.createElement( 'span' );
 			arrow.className = 'ds-node__arrow' + ( expandable ? ( isOpen ? ' is-open' : '' ) : ' is-empty' );
@@ -336,10 +448,29 @@
 			tag.textContent = '<' + view.tag + '>';
 			line.append( tag );
 
-			const label = document.createElement( 'span' );
-			label.className = 'ds-node__label';
-			label.textContent = view.label;
-			line.append( label );
+			if ( editing ) {
+				line.append( this.editBox( key, editing ) );
+			} else {
+				const label = document.createElement( 'span' );
+				label.className = 'ds-node__label';
+				label.textContent = view.label;
+				label.addEventListener( 'dblclick', ( event ) => {
+					event.stopPropagation();
+					this.startEdit( key, 'name' );
+				} );
+				line.append( label );
+
+				if ( view.select.cls ) {
+					const cls = document.createElement( 'span' );
+					cls.className = 'ds-node__cls';
+					cls.textContent = '.' + view.select.cls;
+					line.append( cls );
+				}
+
+				if ( this.active === key ) {
+					line.append( this.controls( key ) );
+				}
+			}
 
 			wrap.append( line );
 
@@ -348,19 +479,7 @@
 				this.toggle( key, ! this.open.has( key ) );
 			} );
 
-			if ( this.renaming === key ) {
-				label.replaceWith( this.renameBox( key ) );
-			}
-
-			if ( this.active === key && this.renaming !== key ) {
-				line.append( this.controls( key ) );
-			}
-
 			line.addEventListener( 'click', () => this.choose( key ) );
-			label.addEventListener( 'dblclick', ( event ) => {
-				event.stopPropagation();
-				this.startRename( key );
-			} );
 			this.bindDrag( line, key );
 
 			if ( isOpen ) {
@@ -387,16 +506,14 @@
 		}
 
 		choose( key ) {
-			const item = this.byKey.get( key );
-
-			if ( ! item ) {
+			if ( ! this.byKey.has( key ) ) {
 				return;
 			}
 
 			this.active = key;
 			this.render();
 			this.container.focus( { preventScroll: true } );
-			this.onSelect( { ...item.select, ...this.copyOf( key, item.select.cls ) } );
+			this.on.onSelect( this.selection( key ) );
 		}
 
 		// ---- Controls on the selected row ----
@@ -404,15 +521,14 @@
 		controls( key ) {
 			const item = this.byKey.get( key );
 			const box = document.createElement( 'span' );
-			const button = ( name, title, run, enabled = true ) => {
+			const button = ( icon, title, run ) => {
 				const el = document.createElement( 'button' );
 
 				el.type = 'button';
 				el.className = 'ds-node__btn';
 				el.title = title;
 				el.setAttribute( 'aria-label', title );
-				el.disabled = ! enabled;
-				el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + StructureTree.ICONS[ name ] + '</svg>';
+				el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + StructureTree.ICONS[ icon ] + '</svg>';
 				el.addEventListener( 'click', ( event ) => {
 					event.stopPropagation();
 					run();
@@ -421,23 +537,32 @@
 			};
 
 			box.className = 'ds-node__tools';
-			button( 'rename', item && ( item.isPart || item.cls ) ? 'Rename (F2)' : 'Give it a class in the HTML first', () => this.startRename( key ), Boolean( item && ( item.isPart || item.cls ) ) );
-			button( 'delete', 'Delete (Del)', () => this.onDelete( item ) );
+			button( 'name', item.isPart ? 'Rename the part (F2)' : 'Name (F2)', () => this.startEdit( key, 'name' ) );
+
+			if ( ! item.isPart ) {
+				button( 'class', item.cls ? 'Change the class' : 'Give it a class', () => this.startEdit( key, 'class' ) );
+			}
+
+			if ( item.isTop ) {
+				button( 'bem', 'Auto-BEM: classes from the names inside', () => this.on.onAutoBem( item ) );
+			}
+
+			button( 'delete', 'Delete (Del)', () => this.on.onDelete( item ) );
 			return box;
 		}
 
-		startRename( key ) {
+		startEdit( key, mode ) {
 			const item = this.byKey.get( key );
 
-			if ( ! item || ! ( item.isPart || item.cls ) ) {
+			if ( ! item || ( mode === 'class' && item.isPart ) ) {
 				return;
 			}
 
 			this.active = key;
-			this.renaming = key;
+			this.editing = { key, mode };
 			this.render();
 
-			const input = this.container.querySelector( '.ds-node__rename' );
+			const input = this.container.querySelector( '.ds-node__edit' );
 
 			if ( input ) {
 				input.focus();
@@ -446,7 +571,7 @@
 		}
 
 		// Enter or leaving the box saves, Esc cancels.
-		renameBox( key ) {
+		editBox( key, mode ) {
 			const item = this.byKey.get( key );
 			const input = document.createElement( 'input' );
 			let done = false;
@@ -456,21 +581,32 @@
 				}
 
 				done = true;
-				this.renaming = '';
+				this.editing = null;
 				this.render();
 				this.container.focus( { preventScroll: true } );
 
-				if ( save && input.value.trim() && input.value.trim() !== input.defaultValue ) {
-					this.onRename( item, input.value.trim() );
+				const value = input.value.trim();
+
+				if ( save && value !== input.defaultValue ) {
+					( mode === 'class' ? this.on.onClass : this.on.onName )( item, value );
 				}
 			};
 
-			input.className = 'ds-node__rename';
-			input.value = ds.BlockActions.renameValue( item );
+			input.className = 'ds-node__edit' + ( mode === 'class' ? ' is-class' : '' );
+			input.value = mode === 'class' ? item.cls : item.label || '';
 			input.defaultValue = input.value;
+			input.placeholder = mode === 'class' ? 'block__element' : 'Name, e.g. Title';
 			input.spellcheck = false;
-			input.setAttribute( 'aria-label', item.isPart ? 'Part name' : 'Class name' );
-			input.title = item.isPart ? 'Renames the part: its files, classes and where pages use it' : 'Renames this class (every copy) in the HTML and its styles';
+			input.setAttribute( 'aria-label', mode === 'class' ? 'Class' : 'Name' );
+
+			if ( mode === 'class' ) {
+				input.title = 'The BEM class. Changing it renames every copy in this file and its styles.';
+			} else if ( item.isPart ) {
+				input.title = 'Renames the part: its files, classes and where pages use it';
+			} else {
+				input.title = 'A name for Structure. Auto-BEM turns it into a class.';
+			}
+
 			input.addEventListener( 'click', ( event ) => event.stopPropagation() );
 			input.addEventListener( 'keydown', ( event ) => {
 				event.stopPropagation();
@@ -512,12 +648,12 @@
 					this.toggle( this.active, false );
 					break;
 				case 'F2':
-					this.startRename( this.active );
+					this.startEdit( this.active, 'name' );
 					break;
 				case 'Delete':
 				case 'Backspace':
 					if ( this.active ) {
-						this.onDelete( this.byKey.get( this.active ) );
+						this.on.onDelete( this.byKey.get( this.active ) );
 					}
 					break;
 				default:
@@ -548,7 +684,7 @@
 				}
 
 				const position = this.dropPosition( line, key, event );
-				const problem = this.canMove( this.byKey.get( this.dragKey ), this.byKey.get( key ), position );
+				const problem = this.on.canMove( this.byKey.get( this.dragKey ), this.byKey.get( key ), position );
 
 				this.clearDrop();
 
@@ -574,7 +710,7 @@
 
 				this.dragKey = '';
 				this.clearDrop( true );
-				this.onMove( source, this.byKey.get( key ), position );
+				this.on.onMove( source, this.byKey.get( key ), position );
 			} );
 		}
 
@@ -598,7 +734,7 @@
 
 				row.classList.remove( 'is-drop-before', 'is-drop-after', 'is-drop-inside', 'is-drop-no' );
 				row.classList.toggle( 'is-dragging', ! done && row.dataset.key === this.dragKey );
-				row.title = item && item.select.cls ? '.' + item.select.cls : '';
+				row.title = item && item.cls ? '.' + item.cls : 'No class yet';
 			} );
 		}
 

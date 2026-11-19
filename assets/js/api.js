@@ -3,45 +3,74 @@
 
 	const NS = '/desk-studio/v1';
 
+	// Local's PHP on Windows has only a few workers and falls over when Studio fires a burst of
+	// requests at once (nginx then shows "502 Bad Gateway"). Every Studio call waits in this
+	// queue, at most two at a time.
+	const MAX_AT_ONCE = 2;
+	const waiting = [];
+	let running = 0;
+
+	function next() {
+		if ( running >= MAX_AT_ONCE || ! waiting.length ) {
+			return;
+		}
+
+		const job = waiting.shift();
+
+		running++;
+		wp.apiFetch( job.options )
+			.then( job.resolve, job.reject )
+			.finally( () => {
+				running--;
+				next();
+			} );
+	}
+
+	function call( options ) {
+		return new Promise( ( resolve, reject ) => {
+			waiting.push( { options, resolve, reject } );
+			next();
+		} );
+	}
+
 	// All calls to the Studio API live here.
 	ds.Api = {
-		tree: () => wp.apiFetch( { path: NS + '/tree' } ),
+		tree: () => call( { path: NS + '/tree' } ),
 
-		readFile: ( path ) =>
-			wp.apiFetch( { path: NS + '/file?path=' + encodeURIComponent( path ) } ),
+		readFile: ( path ) => call( { path: NS + '/file?path=' + encodeURIComponent( path ) } ),
 
 		writeFile: ( path, content, mtime ) =>
-			wp.apiFetch( {
+			call( {
 				path: NS + '/file',
 				method: 'PUT',
 				data: { path, content, mtime },
 			} ),
 
-		components: () => wp.apiFetch( { path: NS + '/components' } ),
+		// { path: mtime } for many files at once (0 = missing).
+		mtimes: ( paths ) => call( { path: NS + '/mtimes', method: 'POST', data: { paths } } ),
 
-		createComponent: ( name ) =>
-			wp.apiFetch( { path: NS + '/components', method: 'POST', data: { name } } ),
+		components: () => call( { path: NS + '/components' } ),
 
-		renameComponent: ( from, to ) =>
-			wp.apiFetch( { path: NS + '/components/rename', method: 'POST', data: { from, to } } ),
+		createComponent: ( name ) => call( { path: NS + '/components', method: 'POST', data: { name } } ),
 
-		templates: () => wp.apiFetch( { path: NS + '/templates' } ),
+		renameComponent: ( from, to ) => call( { path: NS + '/components/rename', method: 'POST', data: { from, to } } ),
 
-		createTemplate: ( slug ) =>
-			wp.apiFetch( { path: NS + '/templates', method: 'POST', data: { slug } } ),
+		templates: () => call( { path: NS + '/templates' } ),
+
+		createTemplate: ( slug ) => call( { path: NS + '/templates', method: 'POST', data: { slug } } ),
 
 		// Compiles SCSS only if a file changed on disk since the last build.
-		compile: () => wp.apiFetch( { path: NS + '/compile', method: 'POST' } ),
+		compile: () => call( { path: NS + '/compile', method: 'POST' } ),
 
-		design: () => wp.apiFetch( { path: NS + '/design' } ),
+		design: () => call( { path: NS + '/design' } ),
 
-		saveDesign: ( data ) => wp.apiFetch( { path: NS + '/design', method: 'POST', data } ),
+		saveDesign: ( data ) => call( { path: NS + '/design', method: 'POST', data } ),
 
-		state: () => wp.apiFetch( { path: NS + '/state' } ),
+		state: () => call( { path: NS + '/state' } ),
+
+		helper: () => call( { path: NS + '/helper' } ),
 
 		// What is selected, for Claude.
-		saveSelection: ( data ) => wp.apiFetch( { path: NS + '/selection', method: 'POST', data } ),
-
-		helper: () => wp.apiFetch( { path: NS + '/helper' } ),
+		saveSelection: ( data ) => call( { path: NS + '/selection', method: 'POST', data } ),
 	};
 } )( ( window.DeskStudio = window.DeskStudio || {} ) );

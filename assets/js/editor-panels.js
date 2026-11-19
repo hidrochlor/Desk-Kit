@@ -101,11 +101,6 @@
 			}
 		}
 
-		async checkDisk() {
-			const results = await Promise.all( this.slots.map( ( key ) => this.panes[ key ].checkDisk() ) );
-			return results.some( Boolean );
-		}
-
 		addGrip( key, index ) {
 			const el = this.els[ key ];
 			const grip = document.createElement( 'span' );

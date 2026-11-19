@@ -4,38 +4,40 @@
 	// Click-to-select on the canvas, always on. The element under the mouse gets a dashed outline
 	// and a click selects it. The canvas never follows links (that would leave the template being
 	// edited). The selected element keeps a solid outline, also after the canvas reloads.
-	// An element is known by its BEM class and which copy it is on the page (the 2nd .card__title),
-	// because that is how the Structure panel can find the same element in the markup.
+	//
+	// Elements are found by their place in the page, not by class, so elements without a class yet
+	// can be picked too. A place is a list of child positions from the page root (.wp-site-blocks):
+	// [ 1, 2, 0 ] = its 2nd child, that one's 3rd child, that one's 1st child. StructureTree turns
+	// places into rows and back (resolvePath, pathOf).
 	class CanvasPicker {
 		static HOVER = 'data-ds-hover';
 		static PICKED = 'data-ds-picked';
 
-		// Header and footer are not in the Structure panel, so nothing there is selected. Their
-		// buttons (menu toggles) still work; only their links are stopped.
-		static SKIP = 'header.wp-block-template-part, footer.wp-block-template-part';
+		// Not blocks: they do not count as positions.
+		static IGNORED = /^(STYLE|SCRIPT|LINK|TEMPLATE|NOSCRIPT|META)$/;
 
 		static STYLE =
 			'[data-ds-hover]{outline:1px dashed #8b6cf0!important;outline-offset:-1px}' +
 			'[data-ds-picked]{outline:2px solid #8b6cf0!important;outline-offset:-2px}' +
 			'main,main *{cursor:default!important}';
 
-		// known(): the set of classes the Structure panel can select.
-		// onPick({ cls, index }): an element was clicked.
-		constructor( frame, { known, onPick } ) {
+		// resolve(path) -> { key, used } or null: the row a place belongs to (used = how many steps
+		// of the place are that row's own element). onPick(key): a row's element was clicked.
+		constructor( frame, { resolve, onPick } ) {
 			this.frame = frame;
-			this.known = known;
+			this.resolve = resolve;
 			this.onPick = onPick;
-			this.picked = null; // { cls, index }
+			this.picked = null; // the place of the selected element
 
 			frame.addEventListener( 'load', () => this.attach() );
 		}
 
-		// Outlines a copy of a class, e.g. after a Structure row was clicked.
-		mark( cls, index, scroll = true ) {
-			this.picked = cls ? { cls, index } : null;
+		// Outlines the element at a place, e.g. after a Structure row was clicked. null clears.
+		mark( path, scroll = true ) {
+			this.picked = path || null;
 			this.clearAttr( CanvasPicker.PICKED );
 
-			const el = cls ? this.copy( cls, index ) : null;
+			const el = path ? this.elementAt( path ) : null;
 
 			if ( ! el ) {
 				return;
@@ -49,7 +51,7 @@
 		}
 
 		clear() {
-			this.mark( '' );
+			this.mark( null );
 		}
 
 		// ---- Inside the frame ----
@@ -60,6 +62,41 @@
 			} catch ( error ) {
 				return null; // Another origin: nothing to pick.
 			}
+		}
+
+		root() {
+			const doc = this.doc();
+			return doc ? doc.querySelector( '.wp-site-blocks' ) || doc.body : null;
+		}
+
+		static kids( el ) {
+			return [ ...el.children ].filter( ( child ) => ! CanvasPicker.IGNORED.test( child.tagName ) );
+		}
+
+		// The place of an element, or null when it is outside the page root.
+		placeOf( el ) {
+			const root = this.root();
+			const path = [];
+
+			for ( let node = el; node && node !== root; node = node.parentElement ) {
+				if ( ! node.parentElement ) {
+					return null;
+				}
+
+				path.unshift( CanvasPicker.kids( node.parentElement ).indexOf( node ) );
+			}
+
+			return root ? path : null;
+		}
+
+		elementAt( path ) {
+			let el = this.root();
+
+			for ( const index of path ) {
+				el = el ? CanvasPicker.kids( el )[ index ] : null;
+			}
+
+			return el || null;
 		}
 
 		// Runs on every page load: the frame has a new document each time.
@@ -78,10 +115,28 @@
 			doc.addEventListener( 'mouseover', ( event ) => this.hover( event.target ), true );
 			doc.documentElement.addEventListener( 'mouseleave', () => this.clearAttr( CanvasPicker.HOVER ) );
 			doc.addEventListener( 'click', ( event ) => this.click( event ), true );
+			doc.addEventListener( 'submit', ( event ) => event.preventDefault(), true );
 
 			if ( this.picked ) {
-				this.mark( this.picked.cls, this.picked.index, false );
+				this.mark( this.picked, false );
 			}
+		}
+
+		// The row under an element, and that row's own element.
+		find( target ) {
+			if ( ! target || target.nodeType !== 1 ) {
+				return null;
+			}
+
+			const path = this.placeOf( target );
+			const hit = path ? this.resolve( path ) : null;
+
+			if ( ! hit ) {
+				return null;
+			}
+
+			const own = path.slice( 0, hit.used );
+			return { key: hit.key, path: own, el: this.elementAt( own ) };
 		}
 
 		hover( target ) {
@@ -89,73 +144,28 @@
 
 			const hit = this.find( target );
 
-			if ( hit ) {
+			if ( hit && hit.el ) {
 				hit.el.setAttribute( CanvasPicker.HOVER, '' );
 			}
 		}
 
 		click( event ) {
-			if ( this.skipped( event.target ) ) {
-				if ( event.target.closest( 'a[href]' ) ) {
-					event.preventDefault();
-				}
-
-				return;
+			// Never leave the page being edited.
+			if ( event.target.closest && event.target.closest( 'a[href]' ) ) {
+				event.preventDefault();
 			}
-
-			// Inside the page nothing follows a link or submits a form.
-			event.preventDefault();
-			event.stopPropagation();
 
 			const hit = this.find( event.target );
 
+			// Not a row (header, footer): let their buttons (menu toggles) work.
 			if ( ! hit ) {
 				return;
 			}
 
-			const index = this.copies( hit.cls ).indexOf( hit.el );
-
-			this.mark( hit.cls, index, false );
-			this.onPick( { cls: hit.cls, index } );
-		}
-
-		// The nearest element, from the clicked one upwards, with a class the Structure panel knows.
-		find( target ) {
-			if ( ! target || target.nodeType !== 1 || this.skipped( target ) ) {
-				return null;
-			}
-
-			const known = this.known();
-
-			for ( let el = target; el && el !== el.ownerDocument.body; el = el.parentElement ) {
-				const cls = [ ...el.classList ].find( ( name ) => known.has( name ) );
-
-				if ( cls ) {
-					return { el, cls };
-				}
-			}
-
-			return null;
-		}
-
-		skipped( el ) {
-			return Boolean( el && el.closest && el.closest( CanvasPicker.SKIP ) );
-		}
-
-		// Every copy of a class on the page, in page order, leaving out header and footer.
-		copies( cls ) {
-			const doc = this.doc();
-
-			if ( ! doc ) {
-				return [];
-			}
-
-			return [ ...doc.querySelectorAll( '.' + CSS.escape( cls ) ) ].filter( ( el ) => ! this.skipped( el ) );
-		}
-
-		// null when the page does not show that copy (yet: a new element shows after saving).
-		copy( cls, index ) {
-			return this.copies( cls )[ Math.max( 0, index ) ] || null;
+			event.preventDefault();
+			event.stopPropagation();
+			this.mark( hit.path, false );
+			this.onPick( hit.key );
 		}
 
 		clearAttr( name ) {

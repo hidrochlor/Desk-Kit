@@ -84,6 +84,37 @@ class Desk_Studio_Files {
 				),
 			)
 		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/mtimes',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'mtimes' ),
+				'permission_callback' => array( $this, 'can_use' ),
+				'args'                => array(
+					'paths' => array(
+						'required' => true,
+						'type'     => 'array',
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Modified times of many files in one request (0 = missing), so Studio can see which open
+	 * files changed on disk without reading each one.
+	 */
+	public function mtimes( WP_REST_Request $request ) {
+		$times = array();
+
+		foreach ( array_slice( (array) $request['paths'], 0, 200 ) as $rel ) {
+			$real                   = $this->resolve( $rel );
+			$times[ (string) $rel ] = $real ? filemtime( $real ) : 0;
+		}
+
+		return $times;
 	}
 
 	public function can_use() {

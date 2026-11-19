@@ -21,9 +21,33 @@
 		}
 
 		// Reloads every buffer whose file changed on disk (and has no unsaved changes).
+		// One request asks for all modified times; only changed files are read.
 		static async checkAll() {
-			const results = await Promise.all( EditorPane.all.map( ( pane ) => pane.checkDisk() ) );
-			return results.some( Boolean );
+			const paths = [ ...new Set( EditorPane.all.flatMap( ( pane ) => [ ...pane.buffers.keys() ] ) ) ];
+
+			if ( ! paths.length ) {
+				return false;
+			}
+
+			let times;
+
+			try {
+				times = await ds.Api.mtimes( paths );
+			} catch ( error ) {
+				return false;
+			}
+
+			let changed = false;
+
+			for ( const pane of EditorPane.all ) {
+				for ( const [ path, buffer ] of pane.buffers ) {
+					if ( times[ path ] && times[ path ] !== buffer.mtime && ( await pane.checkFile( path ) ) ) {
+						changed = true;
+					}
+				}
+			}
+
+			return changed;
 		}
 
 		// A file was renamed or deleted: drop its buffers everywhere.
@@ -360,11 +384,6 @@
 			}
 		}
 
-		// Claude may change files on disk. Bring unchanged buffers up to date.
-		async checkDisk() {
-			const results = await Promise.all( [ ...this.buffers.keys() ].map( ( path ) => this.checkFile( path ) ) );
-			return results.some( Boolean );
-		}
 
 		async checkFile( path ) {
 			const buffer = this.buffers.get( path );

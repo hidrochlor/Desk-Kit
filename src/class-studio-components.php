@@ -87,14 +87,13 @@ class Desk_Studio_Components {
 			}
 		}
 
-		// A real, named section: screen readers announce it by its heading.
+		// A bare section: no classes, no styles. Build the structure, name the rows, then Auto-BEM
+		// in Studio adds the classes (name, name__title, ...) and their empty rules here.
 		$starts = array(
-			'html' => '<!-- wp:group {"tagName":"section","className":"' . $name . '"} -->' . "\n" .
-				'<section class="wp-block-group ' . $name . '"><!-- wp:heading {"className":"' . $name . '__title"} -->' . "\n" .
-				'<h2 class="wp-block-heading ' . $name . '__title">Section title</h2>' . "\n" .
-				'<!-- /wp:heading --></section>' . "\n" .
+			'html' => '<!-- wp:group {"tagName":"section"} -->' . "\n" .
+				'<section class="wp-block-group"></section>' . "\n" .
 				'<!-- /wp:group -->' . "\n",
-			'scss' => '.' . $name . " {\n\t&__title {\n\t}\n}\n",
+			'scss' => '// ' . $name . ": Auto-BEM in Studio adds the rules here.\n",
 			'js'   => '// ' . $name . "\n",
 		);
 

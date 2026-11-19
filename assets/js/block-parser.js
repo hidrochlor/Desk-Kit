@@ -120,6 +120,8 @@
 				name: token.name,
 				block,
 				attrs,
+				// The name given in Structure (WordPress's own block name, "metadata.name"). Not in the HTML.
+				label: attrs.metadata && typeof attrs.metadata.name === 'string' ? attrs.metadata.name : '',
 				tag,
 				cls: classes[ 0 ] || '',
 				line,
