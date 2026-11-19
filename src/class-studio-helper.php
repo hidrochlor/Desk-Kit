@@ -89,7 +89,8 @@ class Desk_Studio_Helper {
 		// (\" becomes " when powershell.exe reads its command line; paths may contain spaces).
 		$windows = static fn( $path ) => str_replace( '/', '\\', $path );
 		$command = sprintf(
-			'powershell -NoProfile -NonInteractive -WindowStyle Hidden -Command "Start-Process -FilePath \'%s\' -ArgumentList \'\\"%s\\"\' -WorkingDirectory \'%s\' -WindowStyle Hidden"',
+			'"%s" -NoProfile -NonInteractive -WindowStyle Hidden -Command "Start-Process -FilePath \'%s\' -ArgumentList \'\\"%s\\"\' -WorkingDirectory \'%s\' -WindowStyle Hidden"',
+			$this->powershell(),
 			$windows( $this->dir() . 'run-hidden.cmd' ),
 			$windows( $node ),
 			$windows( rtrim( $this->dir(), '/' ) )
@@ -142,6 +143,15 @@ class Desk_Studio_Helper {
 		return 0;
 	}
 
+	/** powershell.exe by full path (PATH may be empty in Local's PHP). */
+	private function powershell() {
+		$root = (string) getenv( 'SystemRoot' );
+		$root = $root ? $root : 'C:\\Windows';
+		$path = $root . '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+
+		return is_file( $path ) ? $path : 'powershell';
+	}
+
 	/** node.exe: on PATH, else where the installers put it. */
 	private function find_node() {
 		$found = trim( (string) shell_exec( 'where node 2>NUL' ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
@@ -154,15 +164,20 @@ class Desk_Studio_Helper {
 			}
 		}
 
+		// Local's PHP may run without PATH or ProgramFiles set, so fixed defaults come last.
+		$env        = static fn( $name ) => (string) getenv( $name );
 		$candidates = array(
-			getenv( 'ProgramFiles' ) . '\\nodejs\\node.exe',
-			getenv( 'ProgramFiles(x86)' ) . '\\nodejs\\node.exe',
-			getenv( 'LOCALAPPDATA' ) . '\\Programs\\nodejs\\node.exe',
-			getenv( 'NVM_SYMLINK' ) . '\\node.exe',
+			$env( 'ProgramFiles' ) . '\\nodejs\\node.exe',
+			$env( 'ProgramFiles(x86)' ) . '\\nodejs\\node.exe',
+			$env( 'LOCALAPPDATA' ) . '\\Programs\\nodejs\\node.exe',
+			$env( 'NVM_SYMLINK' ) . '\\node.exe',
+			'C:\\Program Files\\nodejs\\node.exe',
+			'C:\\Program Files (x86)\\nodejs\\node.exe',
+			'C:\\nvm4w\\nodejs\\node.exe',
 		);
 
 		foreach ( $candidates as $path ) {
-			if ( $path && is_file( $path ) ) {
+			if ( '\\' !== $path[0] && is_file( $path ) ) {
 				return $path;
 			}
 		}

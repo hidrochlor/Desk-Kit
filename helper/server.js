@@ -26,6 +26,68 @@ const TOKEN_FILE = path.join( __dirname, '.token' );
 const WORKDIR = process.env.DESK_CWD || path.resolve( __dirname, '..', '..', '..' );
 const LOCAL_HOST = /(^|\.)(local|test|localhost)$|^localhost$/;
 
+/**
+ * Studio starts the helper from Local's PHP, which runs with almost no environment
+ * (no PATH, APPDATA, ...). Rebuild what a normal Windows login has, so claude is
+ * found and runs with the user's own settings and tools (git, node, ...).
+ */
+function restoreWindowsEnv() {
+	if ( process.platform !== 'win32' ) {
+		return;
+	}
+
+	const env = process.env;
+	const home = os.homedir();
+	const defaults = {
+		SystemRoot: 'C:\\Windows',
+		windir: env.SystemRoot || 'C:\\Windows',
+		SystemDrive: 'C:',
+		ProgramFiles: 'C:\\Program Files',
+		'ProgramFiles(x86)': 'C:\\Program Files (x86)',
+		ProgramData: 'C:\\ProgramData',
+		USERPROFILE: home,
+		HOMEDRIVE: home.slice( 0, 2 ),
+		HOMEPATH: home.slice( 2 ),
+		APPDATA: path.join( home, 'AppData', 'Roaming' ),
+		LOCALAPPDATA: path.join( home, 'AppData', 'Local' ),
+		TEMP: path.join( home, 'AppData', 'Local', 'Temp' ),
+		TMP: path.join( home, 'AppData', 'Local', 'Temp' ),
+		USERNAME: os.userInfo().username,
+		PATHEXT: '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC',
+		ComSpec: 'C:\\Windows\\System32\\cmd.exe',
+	};
+
+	for ( const [ name, value ] of Object.entries( defaults ) ) {
+		if ( ! env[ name ] ) {
+			env[ name ] = value;
+		}
+	}
+
+	// PATH as Windows stores it: system part, then user part, plus whatever we were given.
+	const reg = path.join( env.SystemRoot, 'System32', 'reg.exe' );
+	const readPath = ( key ) => {
+		try {
+			const out = require( 'child_process' ).execFileSync( reg, [ 'query', key, '/v', 'Path' ], { encoding: 'utf8', windowsHide: true } );
+			const match = out.match( /Path\s+REG_\w+\s+(.*)/i );
+			return match ? match[ 1 ].trim().replace( /%([^%]+)%/g, ( all, name ) => env[ name ] || all ) : '';
+		} catch ( error ) {
+			return '';
+		}
+	};
+
+	const parts = [
+		env.Path || env.PATH || '',
+		readPath( 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment' ),
+		readPath( 'HKCU\\Environment' ),
+	].join( ';' ).split( ';' ).filter( Boolean );
+
+	const joined = [ ...new Set( parts ) ].join( ';' );
+	delete env.PATH;
+	env.Path = joined;
+}
+
+restoreWindowsEnv();
+
 function isFile( file ) {
 	try {
 		return fs.statSync( file ).isFile();
