@@ -86,10 +86,11 @@
 
 			this.tree = new ds.FileTree( root.querySelector( '#ds-tree' ), ( path ) => this.openFile( path ) );
 			this.parts = new ds.PartStore();
-			this.templates = new ds.TemplateList( root.querySelector( '#ds-templates' ), root.querySelector( '#ds-new-template' ), {
+			this.templates = new ds.TemplateList( root.querySelector( '#ds-templates' ), {
 				parts: this.parts,
 				onOpenTemplate: ( template ) => this.showTemplate( template ),
 				onOpenPart: ( part ) => this.showPart( part ),
+				onEditInStudio: ( template ) => this.editInStudio( template ),
 			} );
 
 			this.bindChrome();
@@ -449,6 +450,15 @@
 			if ( await this.templateView.show( [ { label: template.title, path: template.file } ] ) ) {
 				this.templates.setActive( 'tpl:' + template.slug );
 			}
+		}
+
+		// "Edit with Studio" on a Templates card: back to the canvas, which (with Structure) now
+		// shows this template. The bottom panes start empty, as at start.
+		async editInStudio( template ) {
+			this.views.close();
+			this.picker.clear();
+			this.props.clear();
+			await this.openTemplate( template, false );
 		}
 
 		// Header and footer: a tab for each of their files.

@@ -116,10 +116,9 @@ class Desk_Studio_Templates {
 			return new WP_Error( 'desk_studio_exists', 'A template with this name already exists.', array( 'status' => 409 ) );
 		}
 
-		$html = '<!-- wp:template-part {"slug":"header","tagName":"header"} /-->' . "\n\n" .
-			'<!-- wp:group {"tagName":"main","className":"' . $slug . '"} -->' . "\n" .
-			'<main class="wp-block-group ' . $slug . '"><!-- wp:post-title /-->' . "\n\n" .
-			'<!-- wp:post-content /--></main>' . "\n" .
+		$html = '<!-- wp:template-part {"slug":"header","tagName":"header","className":"site-header"} /-->' . "\n\n" .
+			'<!-- wp:group {"tagName":"main","className":"site__main"} -->' . "\n" .
+			'<main class="wp-block-group site__main">' . $this->starter( $slug ) . '</main>' . "\n" .
 			'<!-- /wp:group -->' . "\n\n" .
 			'<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->' . "\n";
 
@@ -130,5 +129,26 @@ class Desk_Studio_Templates {
 		}
 
 		return true;
+	}
+
+	/** What goes inside <main> for a new template, by its kind. */
+	private function starter( $slug ) {
+		if ( 'archive' === $slug || 0 === strpos( $slug, 'archive-' ) ) {
+			return '<!-- wp:query-title {"type":"archive"} /-->' . "\n\n" .
+				'<!-- wp:query {"queryId":1,"query":{"inherit":true}} -->' . "\n" .
+				'<div class="wp-block-query"><!-- wp:post-template -->' . "\n" .
+				'<!-- wp:post-title {"isLink":true} /-->' . "\n\n" .
+				'<!-- wp:post-excerpt /-->' . "\n" .
+				'<!-- /wp:post-template --></div>' . "\n" .
+				'<!-- /wp:query -->';
+		}
+
+		if ( '404' === $slug ) {
+			return '<!-- wp:heading {"level":1} -->' . "\n" .
+				'<h1 class="wp-block-heading">Page not found</h1>' . "\n" .
+				'<!-- /wp:heading -->';
+		}
+
+		return '<!-- wp:post-title {"level":1} /-->' . "\n\n" . '<!-- wp:post-content /-->';
 	}
 }

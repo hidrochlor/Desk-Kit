@@ -95,8 +95,22 @@ class Desk_Studio_Helper {
 			return $status;
 		}
 
-		// Something already listens on the port (a helper whose .token went missing; it writes it
-		// again within a few seconds): wait for it instead of launching a second one.
+		// Something already listens on the port but .token is missing. A current helper writes it
+		// again within 3 s; an orphan (older helper) never does: stop it and start a fresh one.
+		if ( $this->answers( 7681 ) ) {
+			for ( $i = 0; $i < 20 && ! $this->token_data(); $i++ ) {
+				usleep( 250000 );
+			}
+
+			if ( ! $this->token_data() ) {
+				$this->kill( $this->pid_on_port( 7681 ) );
+
+				for ( $i = 0; $i < 20 && $this->answers( 7681 ); $i++ ) {
+					usleep( 250000 );
+				}
+			}
+		}
+
 		if ( ! $this->answers( 7681 ) ) {
 			$node = $this->find_node();
 
@@ -148,19 +162,32 @@ class Desk_Studio_Helper {
 		$data = $this->token_data();
 		$pid  = $data && ! empty( $data['pid'] ) ? (int) $data['pid'] : $this->pid_on_port( $data ? (int) $data['port'] : 7681 );
 
-		if ( $pid > 0 ) {
-			// /T: the whole tree, so claude stops too.
-			shell_exec( 'taskkill /PID ' . (int) $pid . ' /T /F 2>NUL' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
-		}
+		$this->kill( $pid );
+
+		// The helper on the port may not be the one .token names (an orphan without .token).
+		$this->kill( $this->pid_on_port( $data ? (int) $data['port'] : 7681 ) );
 
 		@unlink( $this->dir() . '.token' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 
 		return $this->status();
 	}
 
-	/** An older helper did not write its pid: find whoever listens on the port. */
+	/** Ends a process and its children (/T), so claude stops too. */
+	private function kill( $pid ) {
+		if ( (int) $pid > 0 ) {
+			shell_exec( '"' . $this->system32( 'taskkill.exe' ) . '" /PID ' . (int) $pid . ' /T /F 2>NUL' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		}
+	}
+
+	/** A Windows tool by full path (Local's PHP may have no PATH). */
+	private function system32( $exe ) {
+		$root = (string) getenv( 'SystemRoot' );
+		return ( $root ? $root : 'C:\\Windows' ) . '\\System32\\' . $exe;
+	}
+
+	/** Whoever listens on the port (a helper without .token). */
 	private function pid_on_port( $port ) {
-		$out = (string) shell_exec( 'netstat -ano -p tcp 2>NUL' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		$out = (string) shell_exec( '"' . $this->system32( 'NETSTAT.EXE' ) . '" -ano -p tcp 2>NUL' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
 
 		if ( preg_match( '/127\.0\.0\.1:' . (int) $port . '\s+\S+\s+LISTENING\s+(\d+)/', $out, $match ) ) {
 			return (int) $match[1];
@@ -171,16 +198,14 @@ class Desk_Studio_Helper {
 
 	/** powershell.exe by full path (PATH may be empty in Local's PHP). */
 	private function powershell() {
-		$root = (string) getenv( 'SystemRoot' );
-		$root = $root ? $root : 'C:\\Windows';
-		$path = $root . '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+		$path = $this->system32( 'WindowsPowerShell\\v1.0\\powershell.exe' );
 
 		return is_file( $path ) ? $path : 'powershell';
 	}
 
 	/** node.exe: on PATH, else where the installers put it. */
 	private function find_node() {
-		$found = trim( (string) shell_exec( 'where node 2>NUL' ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		$found = trim( (string) shell_exec( '"' . $this->system32( 'where.exe' ) . '" node 2>NUL' ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
 
 		if ( $found ) {
 			$first = strtok( $found, "\r\n" );

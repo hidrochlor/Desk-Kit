@@ -116,6 +116,16 @@ class Desk_Studio_Build_Api {
 
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
+			'/templates/board',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'template_board' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
 			'/design',
 			array(
 				array(
@@ -261,6 +271,11 @@ class Desk_Studio_Build_Api {
 
 	public function list_templates() {
 		return $this->templates->all();
+	}
+
+	/** The Templates canvas: templates grouped by post type. */
+	public function template_board() {
+		return ( new Desk_Studio_Template_Board( $this->templates ) )->groups();
 	}
 
 	public function create_template( WP_REST_Request $request ) {

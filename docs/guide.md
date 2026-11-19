@@ -22,3 +22,12 @@ Settings > Claude starts and stops the helper that runs `claude` for the termina
 - **Start Claude automatically when Studio opens**: tick it once and the terminal just works when you open Studio.
 - The terminal's own **Start** button does the same when Claude is off.
 - If it will not start, the last lines of `plugins/desk-studio/helper/helper.log` show why (Settings > Claude shows them too). It needs Node.js.
+
+## Templates
+
+The Templates icon on the left opens a board of cards, grouped by what they show:
+
+- **Header and footer**, then **Pages** (Home, Page, Not found, and any other page template).
+- **Blog**, then one group per post type (for example Portfolio). A pill shows whether it has an archive page; the Archive card is only there when it does.
+- Click a card to see its code on the right. **Edit with Studio** opens that template in the canvas and the Structure panel.
+- A dashed card is a template that does not exist yet. Click it to create it with a sensible start (an archive gets a list of posts, a single gets the title and content).

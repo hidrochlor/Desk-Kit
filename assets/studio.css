@@ -1571,6 +1571,159 @@ li.CodeMirror-hint-active {
 	color: #fff;
 }
 
+/* Templates canvas: groups of cards on an open board, the code beside it. */
+
+.ds-board {
+	flex: 1 1 58%;
+	min-width: 0;
+	padding: 20px 24px 40px;
+	overflow: auto;
+	border-right: 1px solid var(--line);
+	background-color: var(--bg);
+	background-image: radial-gradient( circle, #2a2a31 1px, transparent 1px );
+	background-size: 18px 18px;
+}
+
+.ds-board + .ds-view__editor {
+	flex: 1 1 42%;
+}
+
+.ds-board__group + .ds-board__group {
+	margin-top: 28px;
+}
+
+.ds-board__head {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin-bottom: 10px;
+}
+
+.ds-board__title {
+	color: #fff;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.ds-pill {
+	padding: 1px 8px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.ds-pill.is-on {
+	border-color: transparent;
+	background: var(--accent-soft);
+	color: #cbbcff;
+}
+
+.ds-board__cards {
+	display: grid;
+	grid-template-columns: repeat( auto-fill, minmax( 170px, 1fr ) );
+	gap: 10px;
+}
+
+.ds-card {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+}
+
+.ds-card:hover {
+	border-color: #3d3d46;
+}
+
+.ds-card.is-active {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
+}
+
+.ds-card__open {
+	display: grid;
+	grid-template-columns: auto minmax( 0, 1fr );
+	gap: 2px 10px;
+	align-items: center;
+	padding: 12px;
+	border: 0;
+	background: transparent;
+	color: var(--text);
+	text-align: left;
+	cursor: pointer;
+}
+
+.ds-card__icon {
+	display: grid;
+	grid-row: span 2;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: 6px;
+	background: var(--raised);
+	color: var(--muted);
+}
+
+.ds-card__label {
+	overflow: hidden;
+	color: #fff;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ds-card__file {
+	overflow: hidden;
+	color: var(--muted);
+	font: 11px/1.4 Consolas, ui-monospace, monospace;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ds-card__edit {
+	padding: 6px 12px;
+	border: 0;
+	border-top: 1px solid var(--line);
+	background: transparent;
+	color: var(--muted);
+	text-align: left;
+	cursor: pointer;
+}
+
+.ds-card__edit:hover {
+	background: var(--accent-soft);
+	color: #fff;
+}
+
+.ds-card.is-missing {
+	display: grid;
+	grid-template-columns: auto minmax( 0, 1fr );
+	gap: 2px 10px;
+	align-items: center;
+	padding: 12px;
+	border-style: dashed;
+	background: transparent;
+	color: var(--muted);
+	text-align: left;
+	cursor: pointer;
+}
+
+.ds-card.is-missing .ds-card__label {
+	color: var(--muted);
+}
+
+.ds-card.is-missing:hover .ds-card__label {
+	color: #fff;
+}
+
+.ds-card.is-missing:disabled {
+	opacity: 0.5;
+	cursor: wait;
+}
+
 .ds-note {
 	margin: 0;
 	padding: 8px 14px;

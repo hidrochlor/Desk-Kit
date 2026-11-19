@@ -266,18 +266,8 @@ class Desk_Studio_Page {
 					<button type="button" class="ds-iconbtn" data-view-close title="Back to canvas (Esc)"><?php echo $icons['close']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 				</header>
 				<div class="ds-view__main">
-					<nav class="ds-view__nav">
-						<div class="ds-view__navhead">
-							<span>New template</span>
-							<button type="button" class="ds-iconbtn" id="ds-new-template" title="New template"><?php echo $icons['plus']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-						</div>
-						<div id="ds-templates"></div>
-						<div class="ds-group">
-							<div class="ds-group__title">Post types and fields</div>
-							<p class="ds-note">Coming soon.</p>
-						</div>
-					</nav>
-					<?php $this->view_editor( 'Pick a page template or the header/footer on the left.' ); ?>
+					<div class="ds-board" id="ds-templates"></div>
+					<?php $this->view_editor( 'Click a card to see its code. "Edit with Studio" opens it in the canvas.' ); ?>
 				</div>
 			</section>
 

@@ -1,29 +1,31 @@
 ( function ( ds ) {
 	'use strict';
 
-	// Templates: header and footer (parts used on every page) and the page templates
-	// (home, single, archive, ...). Opening a template shows that kind of page in the canvas.
+	// The Templates canvas: an open board of cards, grouped by what they show.
+	// Header and footer, Pages (home, page, 404, ...), Blog, then one group per post type with a
+	// "has archive" pill and its Archive and Single templates.
+	// Clicking a card opens its code beside the board. "Edit with Studio" opens it in the main
+	// canvas and Structure. A dashed card is a template that does not exist yet: click to create it.
 	class TemplateList {
-		constructor( container, newButton, { onOpenTemplate, onOpenPart, parts } ) {
+		static ICONS = {
+			home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1v-9z"/>',
+			page: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+			archive: '<rect x="4" y="4" width="16" height="4" rx="1"/><rect x="4" y="10" width="16" height="4" rx="1"/><rect x="4" y="16" width="16" height="4" rx="1"/>',
+			single: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
+			missing: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 3 3v2M12 17h0"/>',
+			part: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+			plus: '<path d="M12 5v14M5 12h14"/>',
+		};
+
+		constructor( container, { onOpenTemplate, onOpenPart, onEditInStudio, parts } ) {
 			this.container = container;
 			this.onOpenTemplate = onOpenTemplate;
 			this.onOpenPart = onOpenPart;
+			this.onEditInStudio = onEditInStudio;
 			this.parts = parts; // PartStore, for header and footer
-			this.items = [];
-			this.buttons = new Map();
+			this.items = []; // every existing template (for find)
+			this.cards = new Map(); // 'tpl:slug' | 'part:name' => card element
 			this.active = null;
-
-			new ds.NewDialog( newButton, {
-				title: 'New template',
-				label: 'Template name',
-				placeholder: 'single-portfolio',
-				hint: ( slug ) => 'Makes templates/' + slug + '.html. WordPress picks a template by its name, e.g. single-portfolio is used for one portfolio item.',
-				create: async ( slug ) => {
-					const template = await ds.Api.createTemplate( slug );
-					await this.load();
-					this.onOpenTemplate( template );
-				},
-			} );
 		}
 
 		find( slug ) {
@@ -32,52 +34,180 @@
 
 		async load() {
 			this.items = await ds.Api.templates();
-			this.buttons.clear();
 
-			const groups = [];
+			let groups = [];
+
+			try {
+				groups = await ds.Api.templateBoard();
+			} catch ( error ) {
+				// Board not available: fall back to one group with every template.
+				groups = [ { key: 'pages', title: 'Templates', archive: null, cards: this.items.map( ( item ) => ( { ...item, label: item.title, exists: true } ) ) } ];
+			}
+
+			this.render( groups );
+		}
+
+		render( groups ) {
+			this.cards.clear();
+
+			const blocks = [];
 			const shared = [ 'header', 'footer' ].map( ( name ) => this.parts.find( name ) ).filter( Boolean );
 
 			if ( shared.length ) {
-				groups.push( this.group( 'Header and footer', shared.map( ( part ) => this.button( 'part:' + part.name, part.name, () => this.onOpenPart( part ) ) ) ) );
+				blocks.push(
+					this.group(
+						'Header and footer',
+						null,
+						shared.map( ( part ) => this.partCard( part ) )
+					)
+				);
 			}
 
-			groups.push(
-				this.group(
-					'Page templates',
-					this.items.map( ( item ) => this.button( 'tpl:' + item.slug, item.title, () => this.onOpenTemplate( item ) ) )
-				)
-			);
+			groups.forEach( ( group ) => {
+				blocks.push( this.group( group.title, group.archive, group.cards.map( ( card ) => this.templateCard( card, group.key ) ) ) );
+			} );
 
-			this.container.replaceChildren( ...groups );
+			this.container.replaceChildren( ...blocks );
 			this.setActive( this.active );
 		}
 
-		group( title, buttons ) {
-			const box = document.createElement( 'div' );
-			const heading = document.createElement( 'div' );
+		group( title, archive, cards ) {
+			const box = document.createElement( 'section' );
+			const head = document.createElement( 'header' );
+			const name = document.createElement( 'span' );
+			const grid = document.createElement( 'div' );
 
-			box.className = 'ds-group';
-			heading.className = 'ds-group__title';
-			heading.textContent = title;
-			box.append( heading, ...buttons );
+			box.className = 'ds-board__group';
+			head.className = 'ds-board__head';
+			name.className = 'ds-board__title';
+			name.textContent = title;
+			head.append( name );
+
+			if ( archive === true || archive === false ) {
+				const pill = document.createElement( 'span' );
+
+				pill.className = 'ds-pill' + ( archive ? ' is-on' : '' );
+				pill.textContent = archive ? 'has archive' : 'no archive';
+				head.append( pill );
+			}
+
+			grid.className = 'ds-board__cards';
+			grid.append( ...cards );
+			box.append( head, grid );
 			return box;
 		}
 
-		button( key, label, onClick ) {
-			const button = document.createElement( 'button' );
+		static icon( name ) {
+			return '<svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true">' + TemplateList.ICONS[ name ] + '</svg>';
+		}
 
-			button.type = 'button';
-			button.className = 'ds-item';
-			button.textContent = label;
-			button.addEventListener( 'click', onClick );
-			this.buttons.set( key, button );
-			return button;
+		static iconFor( slug, groupKey ) {
+			if ( slug === 'index' || slug === 'front-page' || slug === 'home' ) {
+				return 'home';
+			}
+
+			if ( slug === 'archive' || slug.startsWith( 'archive-' ) ) {
+				return 'archive';
+			}
+
+			if ( slug === 'single' || slug.startsWith( 'single-' ) ) {
+				return 'single';
+			}
+
+			if ( slug === '404' ) {
+				return 'missing';
+			}
+
+			return groupKey === 'pages' ? 'page' : 'single';
+		}
+
+		// The face of a card: icon, label, file name.
+		face( icon, label, file ) {
+			const fragment = document.createDocumentFragment();
+			const pic = document.createElement( 'span' );
+			const name = document.createElement( 'span' );
+			const path = document.createElement( 'span' );
+
+			pic.className = 'ds-card__icon';
+			pic.innerHTML = TemplateList.icon( icon );
+			name.className = 'ds-card__label';
+			name.textContent = label;
+			path.className = 'ds-card__file';
+			path.textContent = file.split( '/' ).pop();
+			fragment.append( pic, name, path );
+			return fragment;
+		}
+
+		templateCard( card, groupKey ) {
+			if ( ! card.exists ) {
+				return this.missingCard( card );
+			}
+
+			const box = document.createElement( 'div' );
+			const open = document.createElement( 'button' );
+			const edit = document.createElement( 'button' );
+			const template = this.find( card.slug ) || card;
+
+			box.className = 'ds-card';
+			open.type = 'button';
+			open.className = 'ds-card__open';
+			open.title = 'Show the code of ' + card.file;
+			open.append( this.face( TemplateList.iconFor( card.slug, groupKey ), card.label, card.file ) );
+			open.addEventListener( 'click', () => this.onOpenTemplate( template ) );
+
+			edit.type = 'button';
+			edit.className = 'ds-card__edit';
+			edit.textContent = 'Edit with Studio';
+			edit.title = 'Open in the canvas and Structure';
+			edit.addEventListener( 'click', () => this.onEditInStudio( template ) );
+
+			box.append( open, edit );
+			this.cards.set( 'tpl:' + card.slug, box );
+			return box;
+		}
+
+		missingCard( card ) {
+			const box = document.createElement( 'button' );
+
+			box.type = 'button';
+			box.className = 'ds-card is-missing';
+			box.title = 'Create ' + card.file;
+			box.append( this.face( 'plus', 'Create ' + card.label.toLowerCase(), card.file ) );
+			box.addEventListener( 'click', async () => {
+				box.disabled = true;
+
+				try {
+					const template = await ds.Api.createTemplate( card.slug );
+					await this.load();
+					this.onOpenTemplate( template );
+				} catch ( error ) {
+					box.disabled = false;
+					window.alert( error.message || 'Could not create the template.' );
+				}
+			} );
+			return box;
+		}
+
+		partCard( part ) {
+			const box = document.createElement( 'div' );
+			const open = document.createElement( 'button' );
+			const label = part.name.charAt( 0 ).toUpperCase() + part.name.slice( 1 );
+
+			box.className = 'ds-card';
+			open.type = 'button';
+			open.className = 'ds-card__open';
+			open.title = 'Show the code of ' + part.name;
+			open.append( this.face( 'part', label, part.files.html || part.name + '.html' ) );
+			open.addEventListener( 'click', () => this.onOpenPart( part ) );
+			box.append( open );
+			this.cards.set( 'part:' + part.name, box );
+			return box;
 		}
 
 		// key: 'part:header' or 'tpl:index'
 		setActive( key ) {
 			this.active = key;
-			this.buttons.forEach( ( button, k ) => button.classList.toggle( 'is-active', k === key ) );
+			this.cards.forEach( ( card, k ) => card.classList.toggle( 'is-active', k === key ) );
 		}
 	}
 

@@ -60,6 +60,9 @@
 
 		templates: () => call( { path: NS + '/templates' } ),
 
+		// The Templates canvas: [ { key, title, archive, cards: [ { slug, label, title, file, preview, exists } ] } ].
+		templateBoard: () => call( { path: NS + '/templates/board' } ),
+
 		createTemplate: ( slug ) => call( { path: NS + '/templates', method: 'POST', data: { slug } } ),
 
 		// Compiles SCSS only if a file changed on disk since the last build.
