@@ -4,15 +4,18 @@
 	// A centered "type a name" dialog that opens when a + button is pressed.
 	// create( value ) returns a promise; if it throws, the message is shown under the input.
 	// hint( value ) returns the grey line under the input (e.g. which files will be made).
+	// value: text already in the box (renaming); submit: the button's label (default Create).
 	class NewDialog {
 		static CLOSE_ICON = '<svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
-		constructor( button, { title, label, placeholder, hint, create } ) {
+		constructor( button, { title, label, placeholder, hint, create, value = '', submit = 'Create' } ) {
 			this.title = title;
 			this.label = label;
 			this.placeholder = placeholder;
 			this.hint = hint || ( () => '' );
 			this.create = create;
+			this.value = value;
+			this.submitLabel = submit;
 			this.root = button.closest( '.ds' ) || document.body;
 			this.modal = null;
 
@@ -53,6 +56,8 @@
 			modal.querySelector( '.ds-modal__head span' ).textContent = this.title;
 			modal.querySelector( '.ds-newdialog__label' ).textContent = this.label;
 			this.input.placeholder = this.placeholder;
+			this.input.value = this.value;
+			submit.textContent = this.submitLabel;
 
 			const showHint = () => {
 				message.classList.remove( 'is-error' );
@@ -108,6 +113,7 @@
 			this.root.append( modal );
 			this.modal = modal;
 			this.input.focus();
+			this.input.select();
 		}
 	}
 

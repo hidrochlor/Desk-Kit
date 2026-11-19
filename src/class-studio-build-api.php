@@ -126,6 +126,16 @@ class Desk_Studio_Build_Api {
 
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
+			'/templates/(?P<action>delete|rename|page)',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'template_action' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
 			'/design',
 			array(
 				array(
@@ -276,6 +286,29 @@ class Desk_Studio_Build_Api {
 	/** The Templates canvas: templates grouped by post type. */
 	public function template_board() {
 		return ( new Desk_Studio_Template_Board( $this->templates ) )->groups();
+	}
+
+	/**
+	 * delete { slug }, rename { from, to }, page { key } (About, Contact, ...).
+	 * Returns the template the action leaves behind (rename, page), or { deleted }.
+	 */
+	public function template_action( WP_REST_Request $request ) {
+		switch ( $request['action'] ) {
+			case 'delete':
+				$slug   = (string) $request['slug'];
+				$result = $this->templates->delete( $slug );
+				return is_wp_error( $result ) ? $result : array( 'deleted' => $slug );
+
+			case 'rename':
+				$to     = (string) $request['to'];
+				$result = $this->templates->rename( (string) $request['from'], $to );
+				return is_wp_error( $result ) ? $result : $this->templates->entry( $to );
+
+			default:
+				$key    = (string) $request['key'];
+				$result = $this->templates->create_page( $key );
+				return is_wp_error( $result ) ? $result : $this->templates->entry( 'page-' . $key );
+		}
 	}
 
 	public function create_template( WP_REST_Request $request ) {

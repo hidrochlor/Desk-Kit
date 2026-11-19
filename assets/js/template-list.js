@@ -15,13 +15,20 @@
 			missing: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 3 3v2M12 17h0"/>',
 			part: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
 			plus: '<path d="M12 5v14M5 12h14"/>',
+			rename: '<path d="M4 20h4l10-10-4-4L4 16v4z"/><path d="M13 7l4 4"/>',
+			trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
 		};
 
-		constructor( container, { onOpenTemplate, onOpenPart, onEditInStudio, parts } ) {
+		// onDelete( card ), onRename( card, to ), onCreatePage( key ): the app does the work
+		// (open files, canvas), then calls load() again.
+		constructor( container, { onOpenTemplate, onOpenPart, onEditInStudio, onDelete, onRename, onCreatePage, parts } ) {
 			this.container = container;
 			this.onOpenTemplate = onOpenTemplate;
 			this.onOpenPart = onOpenPart;
 			this.onEditInStudio = onEditInStudio;
+			this.onDelete = onDelete;
+			this.onRename = onRename;
+			this.onCreatePage = onCreatePage;
 			this.parts = parts; // PartStore, for header and footer
 			this.items = []; // every existing template (for find)
 			this.cards = new Map(); // 'tpl:slug' | 'part:name' => card element
@@ -64,7 +71,13 @@
 			}
 
 			groups.forEach( ( group ) => {
-				blocks.push( this.group( group.title, group.archive, group.cards.map( ( card ) => this.templateCard( card, group.key ) ) ) );
+				const box = this.group( group.title, group.archive, group.cards.map( ( card ) => this.templateCard( card, group.key ) ) );
+
+				if ( group.add && group.add.length ) {
+					box.querySelector( '.ds-board__head' ).append( this.addMenu( group.add ) );
+				}
+
+				blocks.push( box );
 			} );
 
 			this.container.replaceChildren( ...blocks );
@@ -162,8 +175,104 @@
 			edit.addEventListener( 'click', () => this.onEditInStudio( template ) );
 
 			box.append( open, edit );
+
+			const actions = this.actions( card );
+
+			if ( actions ) {
+				box.append( actions );
+			}
+
 			this.cards.set( 'tpl:' + card.slug, box );
 			return box;
+		}
+
+		// Rename / delete icons in the card's corner (only where the server allows them).
+		actions( card ) {
+			if ( ! card.rename && ! card.delete ) {
+				return null;
+			}
+
+			const bar = document.createElement( 'div' );
+			const iconButton = ( icon, title ) => {
+				const button = document.createElement( 'button' );
+
+				button.type = 'button';
+				button.className = 'ds-card__action';
+				button.title = title;
+				button.innerHTML = TemplateList.icon( icon );
+				bar.append( button );
+				return button;
+			};
+
+			bar.className = 'ds-card__actions';
+
+			if ( card.rename ) {
+				new ds.NewDialog( iconButton( 'rename', 'Rename' ), {
+					title: 'Rename template',
+					label: 'Template name',
+					placeholder: card.slug,
+					value: card.slug,
+					submit: 'Rename',
+					hint: ( slug ) => 'Renames templates/' + card.slug + '.html to ' + slug + '.html. A page-x template is used by the page whose address is /x/.',
+					create: async ( slug ) => {
+						if ( slug !== card.slug ) {
+							await this.onRename( card, slug );
+						}
+					},
+				} );
+			}
+
+			if ( card.delete ) {
+				iconButton( 'trash', 'Delete' ).addEventListener( 'click', () => this.onDelete( card ) );
+			}
+
+			return bar;
+		}
+
+		// The + on Pages: the real pages not made yet (About, Contact, Privacy policy, Terms).
+		addMenu( pages ) {
+			const wrap = document.createElement( 'div' );
+			const button = document.createElement( 'button' );
+			const menu = document.createElement( 'div' );
+
+			wrap.className = 'ds-board__add';
+			button.type = 'button';
+			button.className = 'ds-iconbtn';
+			button.title = 'Add a page';
+			button.innerHTML = TemplateList.icon( 'plus' );
+			menu.className = 'ds-board__menu';
+			menu.hidden = true;
+
+			pages.forEach( ( page ) => {
+				const item = document.createElement( 'button' );
+
+				item.type = 'button';
+				item.className = 'ds-item';
+				item.textContent = page.title;
+				item.addEventListener( 'click', async () => {
+					menu.hidden = true;
+					await this.onCreatePage( page.key );
+				} );
+				menu.append( item );
+			} );
+
+			const outside = ( event ) => {
+				if ( ! wrap.contains( event.target ) ) {
+					menu.hidden = true;
+					document.removeEventListener( 'pointerdown', outside );
+				}
+			};
+
+			button.addEventListener( 'click', () => {
+				menu.hidden = ! menu.hidden;
+
+				if ( ! menu.hidden ) {
+					document.addEventListener( 'pointerdown', outside );
+				}
+			} );
+
+			wrap.append( button, menu );
+			return wrap;
 		}
 
 		missingCard( card ) {

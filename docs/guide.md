@@ -27,7 +27,9 @@ Settings > Claude starts and stops the helper that runs `claude` for the termina
 
 The Templates icon on the left opens a board of cards, grouped by what they show:
 
-- **Header and footer**, then **Pages** (Home, Page, Not found, and any other page template).
-- **Blog**, then one group per post type (for example Portfolio). A pill shows whether it has an archive page; the Archive card is only there when it does.
+- **Header and footer**, then **Pages** (Home, Page, Not found, and the real pages you added).
+- **Blog**, then one group per post type you made in the Content hub. A pill shows whether it has an archive page; the Archive card is only there when it does.
 - Click a card to see its code on the right. **Edit with Studio** opens that template in the canvas and the Structure panel.
 - A dashed card is a template that does not exist yet. Click it to create it with a sensible start (an archive gets a list of posts, a single gets the title and content).
+- **+ on Pages** adds a real page: About, Contact, Privacy policy or Terms and conditions. It makes the page's template and the page itself in WordPress. Anything else belongs in a post type.
+- Hover a card for **rename** (pencil) and **delete** (bin). Home cannot be renamed or deleted. Archive, single, Page and Not found keep their names, because WordPress picks them by name. Deleting a template never deletes pages or posts.

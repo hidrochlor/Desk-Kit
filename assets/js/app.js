@@ -91,6 +91,9 @@
 				onOpenTemplate: ( template ) => this.showTemplate( template ),
 				onOpenPart: ( part ) => this.showPart( part ),
 				onEditInStudio: ( template ) => this.editInStudio( template ),
+				onDelete: ( card ) => this.deleteTemplate( card ),
+				onRename: ( card, to ) => this.renameTemplate( card, to ),
+				onCreatePage: ( key ) => this.createPage( key ),
 			} );
 
 			this.bindChrome();
@@ -459,6 +462,63 @@
 			this.picker.clear();
 			this.props.clear();
 			await this.openTemplate( template, false );
+		}
+
+		// Templates canvas: delete a template file. Its buffers go; if the canvas showed it, back to Home.
+		async deleteTemplate( card ) {
+			if ( ! window.confirm( 'Delete ' + card.file.split( '/' ).pop() + '? Pages and posts in WordPress are not touched.' ) ) {
+				return;
+			}
+
+			try {
+				await ds.Api.deleteTemplate( card.slug );
+			} catch ( error ) {
+				window.alert( error.message || 'Could not delete the template.' );
+				return;
+			}
+
+			ds.EditorPane.forgetAll( card.file );
+			await this.templates.load();
+
+			if ( this.page && this.page.slug === card.slug ) {
+				const home = this.templates.find( 'index' );
+
+				if ( home ) {
+					await this.editInStudio( home );
+				}
+			}
+		}
+
+		// Templates canvas: rename a template file. Unsaved changes are saved first.
+		// Errors go back to the rename dialog.
+		async renameTemplate( card, to ) {
+			for ( const pane of ds.EditorPane.all ) {
+				if ( pane.buffers.has( card.file ) && ! ( await pane.saveFile( card.file ) ) ) {
+					throw new Error( 'Save ' + card.file.split( '/' ).pop() + ' first.' );
+				}
+			}
+
+			const template = await ds.Api.renameTemplate( card.slug, to );
+
+			ds.EditorPane.forgetAll( card.file );
+			await this.templates.load();
+
+			if ( this.page && this.page.slug === card.slug ) {
+				await this.openTemplate( template, false );
+			}
+
+			await this.showTemplate( template );
+		}
+
+		// Templates canvas: add one of the real pages (template + the page in WordPress).
+		async createPage( key ) {
+			try {
+				const template = await ds.Api.createPage( key );
+				await this.templates.load();
+				await this.showTemplate( template );
+			} catch ( error ) {
+				window.alert( error.message || 'Could not add the page.' );
+			}
 		}
 
 		// Header and footer: a tab for each of their files.

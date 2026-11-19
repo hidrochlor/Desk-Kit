@@ -2,7 +2,8 @@
 /**
  * The Templates canvas: templates grouped by what they show.
  *
- * - Pages: home, page, 404 and any template that belongs to no post type.
+ * - Pages: home, page, 404, the real pages (About, Contact, Privacy policy, Terms: page-{slug}.html)
+ *   and any template that belongs to no post type. "add" lists the real pages not made yet.
  * - Blog (WordPress posts): archive and single.
  * - One group per post type in the Runtime schema (plugins/desk-runtime/schema/post-types):
  *   archive (only when it has an archive) and single.
@@ -69,7 +70,27 @@ class Desk_Studio_Template_Board {
 			}
 		}
 
-		return array_merge( array( $this->group( 'pages', 'Pages', null, $pages ) ), $types );
+		$group = $this->group( 'pages', 'Pages', null, $pages );
+
+		// Real pages that can still be added (About, Contact, ...).
+		$group['add'] = array();
+
+		foreach ( Desk_Studio_Templates::PAGES as $key => $title ) {
+			if ( ! isset( $this->existing[ 'page-' . $key ] ) ) {
+				$group['add'][] = array(
+					'key'   => $key,
+					'title' => $title,
+				);
+			}
+		}
+
+		// Templates with a fixed meaning keep their name (WordPress picks them by it).
+		foreach ( $group['cards'] as &$card ) {
+			$card['rename'] = $card['exists'] && ! in_array( $card['slug'], array( 'index', 'page', '404', 'front-page', 'home', 'search' ), true );
+		}
+		unset( $card );
+
+		return array_merge( array( $group ), $types );
 	}
 
 	/** archive: true/false shows the "has archive" pill; null shows none. */
@@ -99,6 +120,8 @@ class Desk_Studio_Template_Board {
 			'file'    => $this->templates->path( $slug ),
 			'preview' => $exists ? $this->existing[ $slug ]['preview'] : '',
 			'exists'  => $exists,
+			'delete'  => $exists && ! in_array( $slug, Desk_Studio_Templates::KEEP, true ),
+			'rename'  => false, // archive-x / single-x follow their post type's name
 		);
 	}
 

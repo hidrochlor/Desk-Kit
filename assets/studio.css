@@ -1626,6 +1626,7 @@ li.CodeMirror-hint-active {
 }
 
 .ds-card {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
@@ -1696,6 +1697,69 @@ li.CodeMirror-hint-active {
 .ds-card__edit:hover {
 	background: var(--accent-soft);
 	color: #fff;
+}
+
+.ds-card__actions {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	display: flex;
+	gap: 2px;
+	opacity: 0;
+	transition: opacity 0.12s;
+}
+
+.ds-card:hover .ds-card__actions,
+.ds-card:focus-within .ds-card__actions {
+	opacity: 1;
+}
+
+.ds-card__action {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: var(--raised);
+	color: var(--muted);
+	cursor: pointer;
+}
+
+.ds-card__action:hover {
+	color: #fff;
+}
+
+.ds-card__action[title='Delete']:hover {
+	color: var(--danger);
+}
+
+.ds-card__action .ds-icon {
+	width: 14px;
+	height: 14px;
+}
+
+.ds-board__add {
+	position: relative;
+	margin-left: auto;
+}
+
+.ds-board__menu {
+	position: absolute;
+	top: calc( 100% + 4px );
+	right: 0;
+	z-index: 10;
+	width: 200px;
+	padding: 4px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+	box-shadow: 0 8px 24px rgba( 0, 0, 0, 0.4 );
+}
+
+.ds-board__menu[hidden] {
+	display: none;
 }
 
 .ds-card.is-missing {

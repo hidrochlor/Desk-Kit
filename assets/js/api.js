@@ -63,6 +63,13 @@
 		// The Templates canvas: [ { key, title, archive, cards: [ { slug, label, title, file, preview, exists } ] } ].
 		templateBoard: () => call( { path: NS + '/templates/board' } ),
 
+		deleteTemplate: ( slug ) => call( { path: NS + '/templates/delete', method: 'POST', data: { slug } } ),
+
+		renameTemplate: ( from, to ) => call( { path: NS + '/templates/rename', method: 'POST', data: { from, to } } ),
+
+		// One of the real pages (about, contact, privacy-policy, terms-and-conditions): template + page.
+		createPage: ( key ) => call( { path: NS + '/templates/page', method: 'POST', data: { key } } ),
+
 		createTemplate: ( slug ) => call( { path: NS + '/templates', method: 'POST', data: { slug } } ),
 
 		// Compiles SCSS only if a file changed on disk since the last build.

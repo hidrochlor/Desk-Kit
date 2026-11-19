@@ -12,6 +12,20 @@ class Desk_Studio_Templates {
 
 	const DIR = 'themes/desk-theme/templates';
 
+	/**
+	 * The pages a site may have as real pages, each with its own template (page-{slug}.html).
+	 * Anything else is content of a post type (Content hub).
+	 */
+	const PAGES = array(
+		'about'                => 'About',
+		'contact'              => 'Contact',
+		'privacy-policy'       => 'Privacy policy',
+		'terms-and-conditions' => 'Terms and conditions',
+	);
+
+	/** Templates that must stay: the home template is the fallback for everything. */
+	const KEEP = array( 'index' );
+
 	public function is_valid_slug( $slug ) {
 		return 1 === preg_match( '/^[a-z][a-z0-9-]{0,40}$/', (string) $slug );
 	}
@@ -70,6 +84,10 @@ class Desk_Studio_Templates {
 			return $names[ $slug ];
 		}
 
+		if ( preg_match( '/^page-(.+)$/', $slug, $m ) ) {
+			return self::PAGES[ $m[1] ] ?? ucfirst( str_replace( '-', ' ', $m[1] ) );
+		}
+
 		if ( preg_match( '/^(single|archive)-(.+)$/', $slug, $m ) ) {
 			return ucfirst( $m[1] ) . ': ' . str_replace( '-', ' ', $m[2] );
 		}
@@ -89,6 +107,9 @@ class Desk_Studio_Templates {
 		} elseif ( preg_match( '/^archive-(.+)$/', $slug, $m ) && post_type_exists( $m[1] ) ) {
 			$link = get_post_type_archive_link( $m[1] );
 			$url  = $link ? $link : $url;
+		} elseif ( preg_match( '/^page-(.+)$/', $slug, $m ) ) {
+			$page = get_page_by_path( $m[1] );
+			$url  = $page ? get_permalink( $page ) : $url;
 		} elseif ( 'page' === $slug ) {
 			$pages = get_posts( array( 'post_type' => 'page', 'numberposts' => 1 ) );
 			$url   = $pages ? get_permalink( $pages[0] ) : $url;
@@ -129,6 +150,94 @@ class Desk_Studio_Templates {
 		}
 
 		return true;
+	}
+
+	/**
+	 * One of the PAGES: its template, plus the page itself in this WordPress if missing
+	 * (published, empty), so the canvas has something to show.
+	 *
+	 * @return true|WP_Error
+	 */
+	public function create_page( $key ) {
+		if ( ! isset( self::PAGES[ $key ] ) ) {
+			return new WP_Error( 'desk_studio_page', 'Unknown page.', array( 'status' => 400 ) );
+		}
+
+		$result = $this->create( 'page-' . $key );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		if ( ! get_page_by_path( $key ) ) {
+			wp_insert_post(
+				array(
+					'post_type'   => 'page',
+					'post_title'  => self::PAGES[ $key ],
+					'post_name'   => $key,
+					'post_status' => 'publish',
+				)
+			);
+		}
+
+		return true;
+	}
+
+	/**
+	 * Deletes templates/{slug}.html. The home template stays. Pages and posts are not touched.
+	 *
+	 * @return true|WP_Error
+	 */
+	public function delete( $slug ) {
+		if ( ! $this->is_valid_slug( $slug ) || in_array( $slug, self::KEEP, true ) ) {
+			return new WP_Error( 'desk_studio_keep', 'This template cannot be deleted.', array( 'status' => 400 ) );
+		}
+
+		$abs = WP_CONTENT_DIR . '/' . $this->path( $slug );
+
+		if ( ! is_file( $abs ) || ! unlink( $abs ) ) {
+			return new WP_Error( 'desk_studio_delete', 'Could not delete the template.', array( 'status' => 500 ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Renames templates/{from}.html to {to}.html. Never overwrites; the home template keeps its name.
+	 *
+	 * @return true|WP_Error
+	 */
+	public function rename( $from, $to ) {
+		if ( ! $this->is_valid_slug( $from ) || in_array( $from, self::KEEP, true ) ) {
+			return new WP_Error( 'desk_studio_keep', 'This template cannot be renamed.', array( 'status' => 400 ) );
+		}
+
+		if ( ! $this->is_valid_slug( $to ) ) {
+			return new WP_Error( 'desk_studio_name', 'Use lowercase letters, numbers and dashes, starting with a letter.', array( 'status' => 400 ) );
+		}
+
+		$old = WP_CONTENT_DIR . '/' . $this->path( $from );
+		$new = WP_CONTENT_DIR . '/' . $this->path( $to );
+
+		if ( file_exists( $new ) ) {
+			return new WP_Error( 'desk_studio_exists', 'A template with this name already exists.', array( 'status' => 409 ) );
+		}
+
+		if ( ! is_file( $old ) || ! rename( $old, $new ) ) {
+			return new WP_Error( 'desk_studio_rename', 'Could not rename the template.', array( 'status' => 500 ) );
+		}
+
+		return true;
+	}
+
+	/** One template as the API returns it. */
+	public function entry( $slug ) {
+		return array(
+			'slug'    => $slug,
+			'title'   => $this->title( $slug ),
+			'file'    => $this->path( $slug ),
+			'preview' => $this->preview( $slug ),
+		);
 	}
 
 	/** What goes inside <main> for a new template, by its kind. */
