@@ -22,7 +22,7 @@ Parts:
 - The two repos are nested on disk: this folder has its own `.git` inside the site repo's folder, and the site repo's `.gitignore` excludes it. Run git for Studio inside `plugins/desk-studio`, for the site inside `wp-content`. Check which repo you are in before committing.
 - Workflow: all work is done with Claude Code in VS Code, editing these files directly (Claude Desktop and zips are no longer used). Victor commits and syncs from VS Code's Source Control.
 - Line endings are LF (`.gitattributes`); `.cmd` files stay CRLF.
-- Full design and phase plan: `docs/build-plan.md`.
+- Full design and phase plan: `docs/build-plan.md`. How-to for Victor: `docs/guide.md` (keep it up to date when a feature changes).
 
 ## Rules
 - Block theme: `parts/`, `templates/`, `theme.json`. Native Gutenberg blocks with BEM class names.

@@ -309,7 +309,7 @@
 
 			// SCSS: suggestions for BEM elements, classes, tokens and CSS.
 			if ( this.extension( path ) === 'scss' && this.hints ) {
-				this.hints.attach( this.cm );
+				this.hints.attach( this.cm, ( message ) => this.setStatus( message ) );
 			}
 		}
 

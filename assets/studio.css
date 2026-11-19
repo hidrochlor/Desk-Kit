@@ -558,14 +558,35 @@ html.wp-toolbar {
 	box-shadow: none;
 }
 
-.ds-props select option {
-	background: var(--panel);
-	color: var(--text);
+.ds-props__tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
 }
 
-.ds-props select option:checked {
+.ds-props__tag {
+	padding: 3px 8px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--bg);
+	color: var(--text);
+	font: 11.5px ui-monospace, Consolas, monospace;
+	cursor: pointer;
+}
+
+.ds-props__tag:hover {
+	border-color: var(--muted);
+}
+
+.ds-props__tag.is-current {
+	border-color: var(--accent);
 	background: var(--accent);
 	color: #fff;
+}
+
+.ds-props__tag:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
 }
 
 .ds-props textarea {
@@ -1129,6 +1150,26 @@ li.CodeMirror-hint-active {
 	flex: 1;
 	flex-direction: column;
 	min-width: 0;
+}
+
+/* The flex display above would otherwise win over the hidden attribute (Settings tabs). */
+.ds-modal__content[hidden] {
+	display: none;
+}
+
+/* WordPress admin draws checkboxes white; use the browser's own, in Studio's colours. */
+.ds input[type='checkbox'] {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	border: 0;
+	box-shadow: none;
+	appearance: auto;
+	accent-color: var(--accent);
+}
+
+.ds input[type='checkbox']::before {
+	content: none;
 }
 
 .ds-modal__foot {

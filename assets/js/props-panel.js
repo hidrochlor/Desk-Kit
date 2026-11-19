@@ -73,13 +73,44 @@
 			return head;
 		}
 
+		// One button per tag (a radio group: arrow keys move, the current tag is marked).
 		tagField( info ) {
-			const select = document.createElement( 'select' );
+			const group = document.createElement( 'div' );
+			const pick = ( tag ) => {
+				if ( tag !== info.tag ) {
+					this.onChange( { tag } );
+				}
+			};
 
-			info.tags.forEach( ( tag ) => select.append( new Option( '<' + tag + '>', tag, false, tag === info.tag ) ) );
-			select.addEventListener( 'change', () => this.onChange( { tag: select.value } ) );
+			group.className = 'ds-props__tags';
+			group.setAttribute( 'role', 'radiogroup' );
+			group.setAttribute( 'aria-label', 'Tag' );
 
-			return this.field( 'Tag', select, PropsPanel.TAG_HELP[ info.tag ] || ( info.block === 'heading' ? 'Keep the order: h1 once per page, then h2, h3 below it.' : '' ) );
+			info.tags.forEach( ( tag, i ) => {
+				const button = document.createElement( 'button' );
+				const current = tag === info.tag;
+
+				button.type = 'button';
+				button.className = 'ds-props__tag' + ( current ? ' is-current' : '' );
+				button.textContent = tag;
+				button.title = PropsPanel.TAG_HELP[ tag ] || '<' + tag + '>';
+				button.setAttribute( 'role', 'radio' );
+				button.setAttribute( 'aria-checked', String( current ) );
+				button.tabIndex = current ? 0 : -1;
+				button.addEventListener( 'click', () => pick( tag ) );
+				button.addEventListener( 'keydown', ( event ) => {
+					const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ event.key ];
+
+					if ( step ) {
+						event.preventDefault();
+						group.children[ ( i + step + info.tags.length ) % info.tags.length ].focus();
+					}
+				} );
+				group.append( button );
+			} );
+
+			const help = PropsPanel.TAG_HELP[ info.tag ] || ( info.block === 'heading' ? 'Keep the order: h1 once per page, then h2, h3 below it.' : '' );
+			return this.field( 'Tag', group, help, true );
 		}
 
 		textField( value ) {
@@ -200,8 +231,10 @@
 			} );
 		}
 
-		field( label, control, help = '' ) {
-			const wrap = document.createElement( 'label' );
+		// group: the control is a set of buttons, so it must not sit inside a <label>
+		// (a click anywhere on a label would press its first button).
+		field( label, control, help = '', group = false ) {
+			const wrap = document.createElement( group ? 'div' : 'label' );
 			const name = document.createElement( 'span' );
 
 			wrap.className = 'ds-props__field';

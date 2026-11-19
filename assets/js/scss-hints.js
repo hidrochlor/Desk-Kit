@@ -32,14 +32,28 @@
 			}
 		}
 
-		attach( cm ) {
+		// onEmpty(message): asked for suggestions, but there are none here (shown as the pane's status,
+		// so a key press that did arrive is never silent).
+		attach( cm, onEmpty = () => {} ) {
 			const hint = ( editor ) => this.hint( editor );
 
 			hint.supportsSelection = false;
 			cm.setOption( 'hintOptions', { ...( cm.getOption( 'hintOptions' ) || {} ), hint, completeSingle: false } );
-			cm.setOption( 'extraKeys', {
-				...( cm.getOption( 'extraKeys' ) || {} ),
-				'Ctrl-Space': ( editor ) => editor.showHint( { hint, completeSingle: false } ),
+
+			// Ctrl+Space (and Ctrl+Shift+Space): caught before the editor's own key handling, by the
+			// physical key, so another keymap cannot take it first.
+			cm.on( 'keydown', ( editor, event ) => {
+				if ( ! ( event.ctrlKey || event.metaKey ) || event.altKey || ( event.code !== 'Space' && event.key !== ' ' ) ) {
+					return;
+				}
+
+				event.preventDefault();
+
+				if ( this.hint( editor ) ) {
+					editor.showHint( { hint, completeSingle: false } );
+				} else {
+					onEmpty( 'No suggestions here' );
+				}
 			} );
 
 			// WordPress opens the list on letters; open it on the starts of our own words too.
