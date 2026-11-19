@@ -18,7 +18,7 @@ Ctrl+Space (or Ctrl+Shift+Space) opens the list at any time; "No suggestions her
 
 Settings > Claude starts and stops the helper that runs `claude` for the terminal on the right. You no longer need to double-click `start-helper.cmd`.
 
-- **Start / Stop**: the helper runs in the background, with no window, until you press Stop or restart the laptop.
+- **Start / Stop**: the helper runs in the background, with no window. It stops by itself one minute after you close Studio (no Studio page connected), or when you press Stop. Going to WP admin and back within a minute keeps it running; later, "Start automatically" (or Start) brings it back.
 - **Start Claude automatically when Studio opens**: tick it once and the terminal just works when you open Studio.
 - The terminal's own **Start** button does the same when Claude is off.
 - If it will not start, the last lines of `plugins/desk-studio/helper/helper.log` show why (Settings > Claude shows them too). It needs Node.js.

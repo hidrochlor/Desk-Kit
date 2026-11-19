@@ -135,7 +135,34 @@ function originAllowed( origin ) {
 }
 
 const token = crypto.randomBytes( 24 ).toString( 'hex' );
-fs.writeFileSync( TOKEN_FILE, JSON.stringify( { port: PORT, token, pid: process.pid } ) );
+const tokenData = JSON.stringify( { port: PORT, token, pid: process.pid } );
+
+// Studio reads .token to know the helper runs. Written once listening, and again if it goes missing.
+function writeToken() {
+	try {
+		if ( ! fs.existsSync( TOKEN_FILE ) || fs.readFileSync( TOKEN_FILE, 'utf8' ) !== tokenData ) {
+			fs.writeFileSync( TOKEN_FILE, tokenData );
+		}
+	} catch ( error ) {
+		// Try again on the next round.
+	}
+}
+
+// With no Studio page connected (terminal or file watcher) for this long, the helper stops itself,
+// so closing Studio does not leave it running. Long enough to visit WP admin and come back.
+const IDLE_MS = Number( process.env.DESK_IDLE_MS ) || 60000;
+let idleTimer = null;
+
+function checkIdle() {
+	clearTimeout( idleTimer );
+
+	if ( wss.clients.size === 0 ) {
+		idleTimer = setTimeout( () => {
+			console.log( 'No Studio page connected for ' + IDLE_MS / 1000 + ' s. Stopping.' );
+			process.exit( 0 );
+		}, IDLE_MS );
+	}
+}
 
 const command = findClaude();
 
@@ -196,6 +223,9 @@ function startWatching() {
 }
 
 wss.on( 'connection', ( ws, url ) => {
+	checkIdle();
+	ws.on( 'close', checkIdle );
+
 	if ( url.pathname === '/watch' ) {
 		watchers.add( ws );
 		ws.on( 'close', () => watchers.delete( ws ) );
@@ -251,17 +281,36 @@ wss.on( 'connection', ( ws, url ) => {
 	} );
 } );
 
-server.listen( PORT, HOST, () => {
-	startWatching();
-	console.log( 'Desk Studio helper running on ' + HOST + ':' + PORT );
-	console.log( 'Starting: ' + command );
-	console.log( 'In folder: ' + WORKDIR );
-	console.log( 'Leave this window open while you use Studio. Close it to stop.' );
+server.on( 'error', ( error ) => {
+	if ( error.code === 'EADDRINUSE' ) {
+		console.error( 'Port ' + PORT + ' is already in use (another helper is running?). Not starting a second one.' );
+	} else {
+		console.error( 'Helper error: ' + error.message );
+	}
+
+	process.exit( 1 );
 } );
 
+let listening = false;
+
+server.listen( PORT, HOST, () => {
+	listening = true;
+	writeToken();
+	setInterval( writeToken, 3000 );
+	startWatching();
+	checkIdle();
+	console.log( new Date().toLocaleString() + ' Desk Studio helper running on ' + HOST + ':' + PORT );
+	console.log( 'Starting: ' + command );
+	console.log( 'In folder: ' + WORKDIR );
+	console.log( 'Stops by itself ' + IDLE_MS / 1000 + ' s after the last Studio page closes.' );
+} );
+
+// Remove .token only if it is ours (a helper that failed to start must not remove the running one's).
 process.on( 'exit', () => {
 	try {
-		fs.unlinkSync( TOKEN_FILE );
+		if ( listening && fs.readFileSync( TOKEN_FILE, 'utf8' ) === tokenData ) {
+			fs.unlinkSync( TOKEN_FILE );
+		}
 	} catch ( error ) {
 		// Fine.
 	}

@@ -70,33 +70,42 @@ class Desk_Studio_Helper {
 			return new WP_Error( 'desk_helper', 'Starting the helper from Studio works on Windows only. Run helper/start-helper.cmd.', array( 'status' => 501 ) );
 		}
 
+		// One start at a time: a second request (a click while the first start waits) waits here,
+		// then finds the helper running instead of launching another one.
+		$lock = fopen( $this->dir() . '.start-lock', 'c' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+
+		if ( $lock ) {
+			flock( $lock, LOCK_EX );
+		}
+
+		$result = $this->start_locked();
+
+		if ( $lock ) {
+			flock( $lock, LOCK_UN );
+			fclose( $lock ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+
+		return $result;
+	}
+
+	private function start_locked() {
 		$status = $this->status();
 
 		if ( $status['running'] ) {
 			return $status;
 		}
 
-		$node = $this->find_node();
+		// Something already listens on the port (a helper whose .token went missing; it writes it
+		// again within a few seconds): wait for it instead of launching a second one.
+		if ( ! $this->answers( 7681 ) ) {
+			$node = $this->find_node();
 
-		if ( ! $node ) {
-			return new WP_Error( 'desk_helper', 'Node.js was not found. Install it from nodejs.org, then try again.', array( 'status' => 500 ) );
+			if ( ! $node ) {
+				return new WP_Error( 'desk_helper', 'Node.js was not found. Install it from nodejs.org, then try again.', array( 'status' => 500 ) );
+			}
+
+			$this->launch( $node );
 		}
-
-		// A stale .token from a helper that died would look like a running one.
-		@unlink( $this->dir() . '.token' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
-
-		// PowerShell sees: Start-Process -FilePath '<run-hidden.cmd>' -ArgumentList '"<node.exe>"' ...
-		// (\" becomes " when powershell.exe reads its command line; paths may contain spaces).
-		$windows = static fn( $path ) => str_replace( '/', '\\', $path );
-		$command = sprintf(
-			'"%s" -NoProfile -NonInteractive -WindowStyle Hidden -Command "Start-Process -FilePath \'%s\' -ArgumentList \'\\"%s\\"\' -WorkingDirectory \'%s\' -WindowStyle Hidden"',
-			$this->powershell(),
-			$windows( $this->dir() . 'run-hidden.cmd' ),
-			$windows( $node ),
-			$windows( rtrim( $this->dir(), '/' ) )
-		);
-
-		pclose( popen( $command, 'r' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 
 		// The first run may install node-pty and ws first; wait a little longer then.
 		$wait = is_dir( $this->dir() . 'node_modules' ) ? 10 : 90;
@@ -113,6 +122,23 @@ class Desk_Studio_Helper {
 		}
 
 		return new WP_Error( 'desk_helper', 'The helper did not start. ' . $this->log_tail(), array( 'status' => 500 ) );
+	}
+
+	/** Runs helper/run-hidden.cmd hidden, independent of this PHP process. */
+	private function launch( $node ) {
+
+		// PowerShell sees: Start-Process -FilePath '<run-hidden.cmd>' -ArgumentList '"<node.exe>"' ...
+		// (\" becomes " when powershell.exe reads its command line; paths may contain spaces).
+		$windows = static fn( $path ) => str_replace( '/', '\\', $path );
+		$command = sprintf(
+			'"%s" -NoProfile -NonInteractive -WindowStyle Hidden -Command "Start-Process -FilePath \'%s\' -ArgumentList \'\\"%s\\"\' -WorkingDirectory \'%s\' -WindowStyle Hidden"',
+			$this->powershell(),
+			$windows( $this->dir() . 'run-hidden.cmd' ),
+			$windows( $node ),
+			$windows( rtrim( $this->dir(), '/' ) )
+		);
+
+		pclose( popen( $command, 'r' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 	}
 
 	/**

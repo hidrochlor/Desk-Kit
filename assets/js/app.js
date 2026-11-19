@@ -115,8 +115,9 @@
 			// Start on the home template so the Structure panel has something to show.
 			const home = this.templates.find( 'index' ) || this.templates.items[ 0 ];
 
+			// The bottom panes stay empty until something is clicked (the template alone is only hidden markers).
 			if ( home ) {
-				this.openTemplate( home );
+				this.openTemplate( home, false );
 			}
 		}
 
@@ -165,22 +166,39 @@
 			return true;
 		}
 
-		async openTemplate( template ) {
-			if ( ! ( await this.editors.open( 'html', template.file, { reveal: true } ) ) ) {
-				return false;
+		// show: false loads the template into the canvas and Structure only; the bottom panes stay empty.
+		async openTemplate( template, show = true ) {
+			let text;
+
+			if ( show ) {
+				if ( ! ( await this.editors.open( 'html', template.file, { reveal: true } ) ) ) {
+					return false;
+				}
+
+				this.editors.pane( 'scss' ).clear( 'Templates have no styles. Style the parts they use.' );
+				this.editors.pane( 'js' ).clear( 'Templates have no script.' );
+				this.source = { kind: 'template', name: template.title };
+				text = this.editors.pane( 'html' ).value();
+			} else {
+				try {
+					text = await this.textOf( template.file );
+				} catch ( error ) {
+					return false;
+				}
+
+				this.editors.pane( 'html' ).clear( 'Click an element in Structure or on the canvas to edit it.' );
+				this.editors.pane( 'scss' ).clear( '' );
+				this.editors.pane( 'js' ).clear( '' );
+				this.source = null;
 			}
 
-			this.editors.pane( 'scss' ).clear( 'Templates have no styles. Style the parts they use.' );
-			this.editors.pane( 'js' ).clear( 'Templates have no script.' );
-
-			this.source = { kind: 'template', name: template.title };
 			if ( template.preview !== this.canvas.url ) {
 				this.picker.clear();
 			}
 
 			this.canvas.navigate( template.preview );
 			this.page = template;
-			this.structure.setTemplate( this.editors.pane( 'html' ).value(), template.title );
+			this.structure.setTemplate( text, template.title );
 			return true;
 		}
 
