@@ -95,6 +95,7 @@ class Desk_Studio_Page {
 			'design-panel',
 			'site-settings',
 			'terminal',
+			'claude-settings',
 			'app',
 		);
 
@@ -301,8 +302,9 @@ class Desk_Studio_Page {
 						<nav class="ds-modal__nav">
 							<button type="button" class="is-active" data-settings-tab="design">Design</button>
 							<button type="button" data-settings-tab="site">Site</button>
+							<button type="button" data-settings-tab="claude">Claude</button>
 						</nav>
-						<section class="ds-modal__content ds-design" id="ds-design">
+						<section class="ds-modal__content ds-design" id="ds-design" data-settings-panel="design">
 							<div class="ds-design__body">
 								<h3>Colors</h3>
 								<p class="ds-design__help">Pick a color and give it a name. The grey text beside each name is what you write in SCSS, e.g. <code>$color-primary</code> or <code>var(--color-primary)</code>. It is fixed once saved, so changing the name later never breaks your styles.</p>
@@ -317,6 +319,25 @@ class Desk_Studio_Page {
 							<footer class="ds-modal__foot">
 								<span class="ds-design__status"></span>
 								<button type="button" class="ds-btn ds-btn--primary ds-design__save">Save</button>
+							</footer>
+						</section>
+						<section class="ds-modal__content ds-design" id="ds-claude-settings" data-settings-panel="claude" hidden>
+							<div class="ds-design__body">
+								<h3>Claude terminal</h3>
+								<p class="ds-claude__line">Helper: <strong class="ds-claude__state">…</strong></p>
+								<div class="ds-claude__buttons">
+									<button type="button" class="ds-btn ds-btn--primary ds-claude__start">Start</button>
+									<button type="button" class="ds-btn ds-claude__stop">Stop</button>
+								</div>
+								<label class="ds-props__check">
+									<input type="checkbox" class="ds-claude__auto">
+									Start Claude automatically when Studio opens
+								</label>
+								<p class="ds-design__help">The helper is a small program on this laptop that runs <code>claude</code> for the terminal on the right. Studio starts it in the background (no window) and it keeps running until you press Stop or restart the laptop. Its messages go to <code>plugins/desk-studio/helper/helper.log</code>.</p>
+								<p class="ds-design__help">Needs Node.js. The first start installs the helper's files, which can take a minute.</p>
+							</div>
+							<footer class="ds-modal__foot">
+								<span class="ds-site__status ds-claude__status"></span>
 							</footer>
 						</section>
 						<section class="ds-modal__content ds-design" id="ds-site" data-settings-panel="site" hidden>

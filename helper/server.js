@@ -73,7 +73,7 @@ function originAllowed( origin ) {
 }
 
 const token = crypto.randomBytes( 24 ).toString( 'hex' );
-fs.writeFileSync( TOKEN_FILE, JSON.stringify( { port: PORT, token } ) );
+fs.writeFileSync( TOKEN_FILE, JSON.stringify( { port: PORT, token, pid: process.pid } ) );
 
 const command = findClaude();
 

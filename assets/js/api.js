@@ -71,7 +71,10 @@
 
 		state: () => call( { path: NS + '/state' } ),
 
+		// The Claude helper: status, and start / stop / autostart from Studio.
 		helper: () => call( { path: NS + '/helper' } ),
+
+		helperAction: ( action, data = {} ) => call( { path: NS + '/helper/' + action, method: 'POST', data } ),
 
 		// Settings > Site (plugins/desk-runtime/settings.json).
 		siteSettings: () => call( { path: NS + '/site-settings' } ),

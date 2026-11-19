@@ -15,14 +15,16 @@ class Desk_Studio_Build_Api {
 	private $templates;
 	private $selection;
 	private $site_settings;
+	private $helper;
 
-	public function __construct( Desk_Studio_Components $components, Desk_Studio_Compiler $compiler, Desk_Studio_Design $design, Desk_Studio_Templates $templates, Desk_Studio_Selection $selection, Desk_Studio_Site_Settings $site_settings ) {
+	public function __construct( Desk_Studio_Components $components, Desk_Studio_Compiler $compiler, Desk_Studio_Design $design, Desk_Studio_Templates $templates, Desk_Studio_Selection $selection, Desk_Studio_Site_Settings $site_settings, Desk_Studio_Helper $helper ) {
 		$this->components    = $components;
 		$this->compiler      = $compiler;
 		$this->design        = $design;
 		$this->templates     = $templates;
 		$this->selection     = $selection;
 		$this->site_settings = $site_settings;
+		$this->helper        = $helper;
 	}
 
 	public function register() {
@@ -178,6 +180,16 @@ class Desk_Studio_Build_Api {
 
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
+			'/helper/(?P<action>start|stop|autostart)',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'helper_action' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
 			'/compile',
 			array(
 				'methods'             => 'POST',
@@ -188,21 +200,23 @@ class Desk_Studio_Build_Api {
 	}
 
 	/**
-	 * Port and token of the terminal helper, if it is running. The helper writes them to helper/.token.
+	 * The terminal helper: running (it answers), port and token, autostart. Start, stop, autostart.
 	 */
 	public function helper() {
-		$file = DESK_STUDIO_DIR . 'helper/.token';
-		$data = is_file( $file ) ? json_decode( (string) file_get_contents( $file ), true ) : null;
+		return $this->helper->status();
+	}
 
-		if ( ! is_array( $data ) || empty( $data['port'] ) || empty( $data['token'] ) ) {
-			return array( 'running' => false );
+	public function helper_action( WP_REST_Request $request ) {
+		switch ( $request['action'] ) {
+			case 'start':
+				return $this->helper->start();
+			case 'stop':
+				return $this->helper->stop();
+			case 'autostart':
+				return $this->helper->set_autostart( ! empty( $request['on'] ) );
 		}
 
-		return array(
-			'running' => true,
-			'port'    => (int) $data['port'],
-			'token'   => (string) $data['token'],
-		);
+		return new WP_Error( 'desk_helper', 'Unknown action.', array( 'status' => 400 ) );
 	}
 
 	/**

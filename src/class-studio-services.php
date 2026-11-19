@@ -44,6 +44,10 @@ class Desk_Studio_Services {
 		return $this->once( 'site_settings', fn() => new Desk_Studio_Site_Settings() );
 	}
 
+	public function helper() {
+		return $this->once( 'helper', fn() => new Desk_Studio_Helper() );
+	}
+
 	public function files() {
 		return $this->once( 'files', fn() => new Desk_Studio_Files( $this->compiler() ) );
 	}
@@ -51,7 +55,7 @@ class Desk_Studio_Services {
 	public function build_api() {
 		return $this->once(
 			'build_api',
-			fn() => new Desk_Studio_Build_Api( $this->components(), $this->compiler(), $this->design(), $this->templates(), $this->selection(), $this->site_settings() )
+			fn() => new Desk_Studio_Build_Api( $this->components(), $this->compiler(), $this->design(), $this->templates(), $this->selection(), $this->site_settings(), $this->helper() )
 		);
 	}
 }

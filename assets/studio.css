@@ -495,6 +495,30 @@ html.wp-toolbar {
 	font: 12px ui-monospace, Consolas, monospace;
 }
 
+/* Settings > Claude */
+.ds-claude__line {
+	margin: 0 0 8px;
+}
+
+.ds-claude__state {
+	color: var(--muted);
+}
+
+.ds-claude__state.is-on {
+	color: var(--ok);
+}
+
+.ds-claude__buttons {
+	display: flex;
+	gap: 6px;
+	margin-bottom: 12px;
+}
+
+.ds-claude__buttons .ds-btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
 /* Selected panel, under Structure. */
 .ds-props {
 	flex: none;

@@ -643,17 +643,26 @@
 				this.lastSig = null;
 				this.hints.loadTokens();
 			} );
+			// The Claude terminal; Studio starts its helper (Settings > Claude, or the Start button).
+			const terminal = new ds.Terminal(
+				root.querySelector( '#ds-terminal' ),
+				root.querySelector( '#ds-term-status' ),
+				root.querySelector( '#ds-term-connect' )
+			);
 			const site = new ds.SiteSettings( root.querySelector( '#ds-site' ) );
+			const claude = new ds.ClaudeSettings( root.querySelector( '#ds-claude-settings' ), terminal );
+			const panels = { design, site, claude };
 			const closeSettings = () => {
 				modal.hidden = true;
 			};
 
-			// Settings tabs: Design, Site.
+			// Settings tabs: Design, Site, Claude.
 			const showTab = ( name ) => {
 				modal.querySelectorAll( '[data-settings-tab]' ).forEach( ( tab ) => tab.classList.toggle( 'is-active', tab.dataset.settingsTab === name ) );
-				root.querySelector( '#ds-design' ).hidden = name !== 'design';
-				root.querySelector( '#ds-site' ).hidden = name !== 'site';
-				( name === 'site' ? site : design ).open();
+				modal.querySelectorAll( '[data-settings-panel]' ).forEach( ( panel ) => {
+					panel.hidden = panel.dataset.settingsPanel !== name;
+				} );
+				panels[ name ].open();
 			};
 
 			modal.querySelectorAll( '[data-settings-tab]' ).forEach( ( tab ) => tab.addEventListener( 'click', () => showTab( tab.dataset.settingsTab ) ) );
@@ -675,11 +684,6 @@
 				}
 			} );
 
-			new ds.Terminal(
-				root.querySelector( '#ds-terminal' ),
-				root.querySelector( '#ds-term-status' ),
-				root.querySelector( '#ds-term-connect' )
-			);
 		}
 	}
 

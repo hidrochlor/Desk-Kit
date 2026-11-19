@@ -36,7 +36,9 @@
 				return;
 			}
 
+			// Not running yet (Studio may start it soon, from Settings > Claude): look again later.
 			if ( ! info.running ) {
+				window.setTimeout( () => this.connect(), 10000 );
 				return;
 			}
 
