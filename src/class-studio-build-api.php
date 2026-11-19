@@ -134,6 +134,24 @@ class Desk_Studio_Build_Api {
 			)
 		);
 
+		// Menu editor: links of the Navigation blocks in a part (header, footer).
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/menus',
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => fn( WP_REST_Request $request ) => ( new Desk_Studio_Menus() )->read( (string) $request['part'] ),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => fn( WP_REST_Request $request ) => ( new Desk_Studio_Menus() )->save( (string) $request['part'], (int) $request['index'], (array) $request['links'] ),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				),
+			)
+		);
+
 		// Content hub: post types and their fields (Runtime schema files).
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,

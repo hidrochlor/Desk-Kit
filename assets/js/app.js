@@ -532,12 +532,17 @@
 			}
 		}
 
-		// Header and footer: a tab for each of their files.
+		// Header and footer: a tab for each of their files, plus Menu (the links of their menu).
 		async showPart( part ) {
 			const labels = { html: 'HTML', scss: 'Styles', js: 'Script' };
 			const files = Object.keys( labels )
 				.filter( ( type ) => part.files[ type ] )
 				.map( ( type ) => ( { label: labels[ type ], path: part.files[ type ] } ) );
+
+			files.push( {
+				label: 'Menu',
+				panel: () => new ds.MenuEditor( part.name, { onSaved: ( path ) => this.afterSave( path ) } ).el,
+			} );
 
 			if ( await this.templateView.show( files ) ) {
 				this.templates.setActive( 'part:' + part.name );

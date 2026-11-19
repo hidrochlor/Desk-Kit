@@ -1819,6 +1819,120 @@ li.CodeMirror-hint-active {
 	cursor: wait;
 }
 
+/* A panel tab in a view's editor (the header's Menu tab) */
+
+.ds-view__panel {
+	flex: 1;
+	min-height: 0;
+	padding: 16px;
+	overflow: auto;
+	background: var(--bg);
+	user-select: text;
+}
+
+.ds-view__panel[hidden] {
+	display: none;
+}
+
+.ds-menued__card {
+	padding: 4px 14px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+}
+
+.ds-menued__head {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 8px 0 10px;
+}
+
+.ds-menued__title {
+	flex: 1;
+	color: #fff;
+	font-weight: 600;
+}
+
+.ds-menued__list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.ds-menued__empty {
+	margin: 0;
+	padding: 14px 0;
+	color: var(--muted);
+	text-align: center;
+}
+
+.ds-menued__row {
+	display: grid;
+	grid-template-columns: auto auto minmax( 0, 1fr ) minmax( 0, 1fr ) auto auto;
+	gap: 6px;
+	align-items: center;
+}
+
+.ds-menued__row input[type='text'] {
+	width: 100%;
+	min-height: 28px;
+	padding: 4px 8px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--bg);
+	color: var(--text);
+	font: inherit;
+	box-shadow: none;
+}
+
+.ds-menued__row input[type='text']:focus {
+	border-color: var(--accent);
+	outline: none;
+}
+
+.ds-menued__row .ds-menued__url {
+	font: 11.5px ui-monospace, Consolas, monospace;
+}
+
+.ds-menued__row .ds-card__action {
+	background: transparent;
+}
+
+.ds-menued__row .ds-card__action:hover:not( :disabled ) {
+	background: var(--raised);
+}
+
+.ds-menued__row .ds-card__action:disabled {
+	opacity: 0.3;
+	cursor: default;
+}
+
+.ds-menued__tab {
+	display: flex;
+	gap: 5px;
+	align-items: center;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.ds-menued__add {
+	display: flex;
+	gap: 8px;
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: 1px solid var(--line);
+}
+
+.ds-menued__add .ds-dd {
+	flex: 1;
+}
+
+.ds-menued__hint {
+	padding: 10px 0 0;
+	font-size: 11px;
+}
+
 /* Content hub: types and fields on the left, settings / field cards on the right. */
 
 .ds-hub__nav {

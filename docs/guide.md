@@ -33,6 +33,7 @@ The Templates icon on the left opens a board of cards, grouped by what they show
 - A dashed card is a template that does not exist yet. Double-click it to create it with a sensible start (an archive gets a list of posts, a single gets the title and content).
 - **+ next to Pages** adds a real page: About, Contact, Privacy policy or Terms and conditions. It makes `page-about.html` (and so on). Anything else belongs in a post type.
 - Pages follow WordPress's own naming: `page-x.html` is used by the page at `/x/`. The Runtime plugin makes an empty page for every `page-x.html`, here and on the server after a deploy. Renaming Contact to `contact-us` makes a new `/contact-us/` page; the old page stays and does not redirect.
+- **Menu**: open Header (or Footer) and pick the **Menu** tab. Add a page from the list (Home, your real pages, content type archives) or a custom link (/about/, #contact, https://...), rename it, move it up or down, tick New tab, remove it, then **Save menu**. The links are saved in the header file, so the menu deploys. An empty menu shows nothing: pages never appear on their own.
 - Hover a card for **rename** (pencil) and **delete** (bin). Home cannot be renamed or deleted. Archive, single, Page and Not found keep their names, because WordPress picks them by name. Deleting a template never deletes pages or posts.
 
 ## Content hub

@@ -63,6 +63,11 @@
 		// The Templates canvas: [ { key, title, archive, cards: [ { slug, label, title, file, preview, exists } ] } ].
 		templateBoard: () => call( { path: NS + '/templates/board' } ),
 
+		// Menu editor: { file, menus: [ { index, name, links: [ { label, url, newTab } ], other } ], suggestions }.
+		menus: ( part ) => call( { path: NS + '/menus?part=' + encodeURIComponent( part ) } ),
+
+		saveMenu: ( part, index, links ) => call( { path: NS + '/menus', method: 'POST', data: { part, index, links } } ),
+
 		// Content hub: post types and fields.
 		contentTypes: () => call( { path: NS + '/content-types' } ),
 
