@@ -26,8 +26,18 @@ class Desk_Studio_Templates {
 	/** Templates that must stay: the home template is the fallback for everything. */
 	const KEEP = array( 'index' );
 
+	/**
+	 * The Runtime plugin makes a page exist for every page-{slug}.html (here and on the server).
+	 * Asked to do it now after a page template changed, so the canvas has the page at once.
+	 */
+	private function sync_pages() {
+		if ( class_exists( 'Desk_Pages' ) ) {
+			( new Desk_Pages() )->maybe_sync();
+		}
+	}
+
 	public function is_valid_slug( $slug ) {
-		return 1 === preg_match( '/^[a-z][a-z0-9-]{0,40}$/', (string) $slug );
+		return '404' === $slug || 1 === preg_match( '/^[a-z][a-z0-9-]{0,40}$/', (string) $slug );
 	}
 
 	public function path( $slug ) {
@@ -153,8 +163,8 @@ class Desk_Studio_Templates {
 	}
 
 	/**
-	 * One of the PAGES: its template, plus the page itself in this WordPress if missing
-	 * (published, empty), so the canvas has something to show.
+	 * One of the PAGES: its template (page-{key}.html). The Runtime plugin makes the page exist
+	 * (here at once, on the server after deploy).
 	 *
 	 * @return true|WP_Error
 	 */
@@ -165,22 +175,11 @@ class Desk_Studio_Templates {
 
 		$result = $this->create( 'page-' . $key );
 
-		if ( is_wp_error( $result ) ) {
-			return $result;
+		if ( ! is_wp_error( $result ) ) {
+			$this->sync_pages();
 		}
 
-		if ( ! get_page_by_path( $key ) ) {
-			wp_insert_post(
-				array(
-					'post_type'   => 'page',
-					'post_title'  => self::PAGES[ $key ],
-					'post_name'   => $key,
-					'post_status' => 'publish',
-				)
-			);
-		}
-
-		return true;
+		return $result;
 	}
 
 	/**
@@ -198,6 +197,8 @@ class Desk_Studio_Templates {
 		if ( ! is_file( $abs ) || ! unlink( $abs ) ) {
 			return new WP_Error( 'desk_studio_delete', 'Could not delete the template.', array( 'status' => 500 ) );
 		}
+
+		$this->sync_pages(); // the page itself stays in WordPress
 
 		return true;
 	}
@@ -226,6 +227,9 @@ class Desk_Studio_Templates {
 		if ( ! is_file( $old ) || ! rename( $old, $new ) ) {
 			return new WP_Error( 'desk_studio_rename', 'Could not rename the template.', array( 'status' => 500 ) );
 		}
+
+		// page-contact-us.html gets its own /contact-us/ page; the old page is left as it is.
+		$this->sync_pages();
 
 		return true;
 	}

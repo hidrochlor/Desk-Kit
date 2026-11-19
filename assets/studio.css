@@ -1742,13 +1742,31 @@ li.CodeMirror-hint-active {
 
 .ds-board__add {
 	position: relative;
-	margin-left: auto;
+}
+
+.ds-board__add > .ds-iconbtn {
+	width: 22px;
+	height: 22px;
+	border-radius: 6px;
+	background: var(--accent-soft);
+	color: #cbbcff;
+}
+
+.ds-board__add > .ds-iconbtn:hover {
+	background: var(--accent);
+	color: #fff;
+}
+
+.ds-board__add > .ds-iconbtn .ds-icon {
+	width: 14px;
+	height: 14px;
+	stroke-width: 2.6;
 }
 
 .ds-board__menu {
 	position: absolute;
 	top: calc( 100% + 4px );
-	right: 0;
+	left: 0;
 	z-index: 10;
 	width: 200px;
 	padding: 4px;
@@ -1786,6 +1804,343 @@ li.CodeMirror-hint-active {
 .ds-card.is-missing:disabled {
 	opacity: 0.5;
 	cursor: wait;
+}
+
+/* Content hub: types and fields on the left, settings / field cards on the right. */
+
+.ds-hub__nav {
+	padding: 10px 8px;
+}
+
+.ds-hub__tabs {
+	display: flex;
+	gap: 2px;
+	margin: 0 6px 10px;
+	padding: 2px;
+	border-radius: 8px;
+	background: var(--bg);
+}
+
+.ds-hub__tab {
+	flex: 1;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+}
+
+.ds-hub__tab.is-active {
+	background: var(--raised);
+	color: #fff;
+}
+
+.ds-hub__nav .ds-view__navhead {
+	padding: 8px 2px 6px 8px;
+	font-size: 10.5px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.ds-hub__picker {
+	width: calc( 100% - 12px );
+	margin: 0 6px 4px;
+}
+
+.ds-hub__field {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
+.ds-hub__fieldmark,
+.ds-fieldcard__mark {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 18px;
+	color: var(--muted);
+	font-weight: 600;
+}
+
+.ds-hub__main {
+	flex: 1;
+	min-width: 0;
+	padding: 16px 24px 40px;
+	overflow: auto;
+	background: var(--bg);
+	user-select: text;
+}
+
+.ds-hub__empty {
+	max-width: 480px;
+	margin: 60px auto;
+	color: var(--muted);
+	line-height: 1.6;
+	text-align: center;
+}
+
+.ds-hub__head {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	max-width: 900px;
+	margin: 0 auto 14px;
+}
+
+.ds-hub__title {
+	display: flex;
+	flex: 1;
+	gap: 8px;
+	align-items: center;
+	min-width: 0;
+	color: #fff;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.ds-hub__title .dashicons {
+	color: var(--muted);
+}
+
+.ds-hub__slug {
+	color: var(--muted);
+	font: 11px Consolas, ui-monospace, monospace;
+}
+
+.ds-hub__status {
+	color: var(--muted);
+}
+
+.ds-hub__status.is-error {
+	color: var(--danger);
+}
+
+.ds-hub__card,
+.ds-fieldcard {
+	max-width: 900px;
+	margin: 0 auto 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+}
+
+.ds-hub__card {
+	padding: 4px 16px 12px;
+}
+
+.ds-hub__cardhead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.ds-hub__cardtitle {
+	margin: 10px 0 4px;
+	color: #fff;
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.ds-hub__itemsnote {
+	padding: 0 0 8px;
+}
+
+.ds-fieldrow {
+	display: grid;
+	grid-template-columns: minmax( 0, 1fr ) minmax( 0, 1.3fr );
+	gap: 16px;
+	align-items: center;
+	padding: 10px 0;
+	border-top: 1px solid var(--line);
+}
+
+.ds-hub__cardtitle + .ds-fieldrow,
+.ds-fieldcard__body > .ds-fieldrow:first-child {
+	border-top: 0;
+}
+
+.ds-fieldrow__text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.ds-fieldrow__label {
+	color: #fff;
+}
+
+.ds-fieldrow__hint {
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.ds-hub__main input[type='text'],
+.ds-hub__main input[type='number'],
+.ds-hub__main input[type='date'],
+.ds-hub__main select,
+.ds-hub__main textarea,
+.ds-hub__picker {
+	width: 100%;
+	min-height: 28px;
+	padding: 4px 8px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--bg);
+	color: var(--text);
+	font: inherit;
+	box-shadow: none;
+}
+
+.ds-hub__main input:focus,
+.ds-hub__main select:focus,
+.ds-hub__main textarea:focus {
+	border-color: var(--accent);
+	outline: none;
+}
+
+.ds-hub__main input:disabled {
+	color: var(--muted);
+}
+
+.ds-hub__checks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+}
+
+.ds-hub__check {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+}
+
+.ds-hub__table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.ds-hub__table th {
+	padding: 6px 8px;
+	color: var(--muted);
+	font-weight: 500;
+	text-align: left;
+}
+
+.ds-hub__table td {
+	padding: 8px;
+	border-top: 1px solid var(--line);
+}
+
+.ds-hub__muted {
+	color: var(--muted);
+}
+
+.ds-hub__actions {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.ds-hub__actions a,
+.ds-hub__cardhead a {
+	color: #cbbcff;
+	text-decoration: none;
+}
+
+.ds-hub__actions a + a {
+	margin-left: 12px;
+}
+
+/* Field cards */
+
+.ds-fieldcard__head {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 8px 10px;
+}
+
+.ds-hub__main .ds-fieldcard__name {
+	flex: 0 1 220px;
+	width: auto;
+	min-height: 26px;
+	border-color: transparent;
+	background: transparent;
+	color: #fff;
+	font-weight: 600;
+}
+
+.ds-hub__main .ds-fieldcard__name:hover {
+	border-color: var(--line);
+}
+
+.ds-fieldcard__key {
+	padding: 2px 8px;
+	border: 1px dashed var(--line);
+	border-radius: 5px;
+	color: var(--muted);
+	font: 11px Consolas, ui-monospace, monospace;
+	white-space: nowrap;
+}
+
+.ds-fieldcard__key.is-fixed {
+	border-style: solid;
+}
+
+.ds-fieldcard__star {
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--muted);
+	font-size: 16px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.ds-fieldcard__star.is-on {
+	color: var(--danger);
+}
+
+.ds-fieldcard__tabs {
+	display: flex;
+	gap: 2px;
+	margin-left: auto;
+	padding: 2px;
+	border-radius: 7px;
+	background: var(--bg);
+}
+
+.ds-fieldcard__tab {
+	padding: 3px 10px;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+}
+
+.ds-fieldcard__tab.is-active {
+	background: var(--raised);
+	color: #fff;
+}
+
+.ds-fieldcard__body {
+	padding: 0 16px 8px;
+	border-top: 1px solid var(--line);
+}
+
+.ds-fieldcard__body > .ds-note {
+	padding: 12px 0 4px;
+}
+
+.ds-fieldcard__hint {
+	padding: 8px 0 4px;
+	border-top: 1px solid var(--line);
+	font-size: 11px;
 }
 
 .ds-note {

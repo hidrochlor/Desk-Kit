@@ -49,7 +49,8 @@ class Desk_Studio_Template_Board {
 		foreach ( $this->post_types() as $type ) {
 			$cards = array();
 
-			if ( $type['has_archive'] ) {
+			// An archive template stays with its type even after the archive is switched off.
+			if ( $type['has_archive'] || isset( $this->existing[ 'archive-' . $type['slug'] ] ) ) {
 				$cards[ 'archive-' . $type['slug'] ] = 'Archive';
 			}
 
@@ -85,8 +86,10 @@ class Desk_Studio_Template_Board {
 		}
 
 		// Templates with a fixed meaning keep their name (WordPress picks them by it).
+		// page: the address of a real page (renaming it changes the address).
 		foreach ( $group['cards'] as &$card ) {
 			$card['rename'] = $card['exists'] && ! in_array( $card['slug'], array( 'index', 'page', '404', 'front-page', 'home', 'search' ), true );
+			$card['page']   = preg_match( '/^page-(.+)$/', $card['slug'], $m ) ? $m[1] : '';
 		}
 		unset( $card );
 

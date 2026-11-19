@@ -63,6 +63,17 @@
 		// The Templates canvas: [ { key, title, archive, cards: [ { slug, label, title, file, preview, exists } ] } ].
 		templateBoard: () => call( { path: NS + '/templates/board' } ),
 
+		// Content hub: post types and fields.
+		contentTypes: () => call( { path: NS + '/content-types' } ),
+
+		saveContentType: ( type ) => call( { path: NS + '/content-types', method: 'POST', data: type } ),
+
+		deleteContentType: ( slug, templates ) => call( { path: NS + '/content-types/delete', method: 'POST', data: { slug, templates } } ),
+
+		saveFields: ( slug, fields ) => call( { path: NS + '/content-types/fields', method: 'POST', data: { slug, fields } } ),
+
+		contentItems: ( slug ) => call( { path: NS + '/content-types/items?slug=' + encodeURIComponent( slug ) } ),
+
 		deleteTemplate: ( slug ) => call( { path: NS + '/templates/delete', method: 'POST', data: { slug } } ),
 
 		renameTemplate: ( from, to ) => call( { path: NS + '/templates/rename', method: 'POST', data: { from, to } } ),

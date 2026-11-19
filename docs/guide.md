@@ -31,5 +31,16 @@ The Templates icon on the left opens a board of cards, grouped by what they show
 - **Blog**, then one group per post type you made in the Content hub. A pill shows whether it has an archive page; the Archive card is only there when it does.
 - Click a card to see its code on the right. **Edit with Studio** opens that template in the canvas and the Structure panel.
 - A dashed card is a template that does not exist yet. Click it to create it with a sensible start (an archive gets a list of posts, a single gets the title and content).
-- **+ on Pages** adds a real page: About, Contact, Privacy policy or Terms and conditions. It makes the page's template and the page itself in WordPress. Anything else belongs in a post type.
+- **+ next to Pages** adds a real page: About, Contact, Privacy policy or Terms and conditions. It makes `page-about.html` (and so on). Anything else belongs in a post type.
+- Pages follow WordPress's own naming: `page-x.html` is used by the page at `/x/`. The Runtime plugin makes an empty page for every `page-x.html`, here and on the server after a deploy. Renaming Contact to `contact-us` makes a new `/contact-us/` page; the old page stays and does not redirect.
 - Hover a card for **rename** (pencil) and **delete** (bin). Home cannot be renamed or deleted. Archive, single, Page and Not found keep their names, because WordPress picks them by name. Deleting a template never deletes pages or posts.
+
+## Content hub
+
+The Content icon on the left (database) is where you design the site's content types (post types such as Locations, Team or Menu) and their fields. Posts themselves are written in WordPress with Gutenberg.
+
+- **Content tab**: the types on the left; **+** makes one (type the plural name, e.g. Locations). It gets its single and archive templates on the Templates canvas. On the right: names, address (fixed once made), has archive, what the editor shows, and the admin menu icon. Below, the type's items with Edit and View links (they open WordPress in a new tab).
+- **Fields tab**: pick a type, then **+** adds a field. Each card has a name, a code key (fixed after the first save), a required star, and tabs: General (type, help text, default), Advanced (choices for a select), Validation (max length, min/max), Conditions (later). Press **Save fields**.
+- Field types: text, long text, number, URL, email, image, select, toggle, date.
+- **Using a field**: in Gutenberg, select a heading, paragraph, image or button, open Attributes in the block settings, and connect it to the field. The value is typed straight into the block.
+- Everything is saved in the Runtime plugin (`plugins/desk-runtime/schema/`), so it deploys with the site. Deleting a type keeps its posts in the database.

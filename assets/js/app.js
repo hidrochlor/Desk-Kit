@@ -96,9 +96,20 @@
 				onCreatePage: ( key ) => this.createPage( key ),
 			} );
 
+			// Content hub: post types and fields. A change reloads the Templates canvas (new templates).
+			this.contentHub = new ds.ContentHub( root.querySelector( '#ds-hub-nav' ), root.querySelector( '#ds-hub-main' ), {
+				onChanged: () => this.templates.load().catch( () => {} ),
+			} );
+
 			this.bindChrome();
 
-			this.views = new ds.ViewScreens( root, this.sidePanels, ( name ) => ( name === 'templates' ? this.templateView : this.fileView ).refresh() );
+			this.views = new ds.ViewScreens( root, this.sidePanels, ( name ) => {
+				if ( name === 'content' ) {
+					this.contentHub.load();
+				} else {
+					( name === 'templates' ? this.templateView : this.fileView ).refresh();
+				}
+			} );
 			this.canvas.load();
 			this.start();
 			this.refresh();

@@ -206,7 +206,22 @@
 
 			bar.className = 'ds-card__actions';
 
-			if ( card.rename ) {
+			if ( card.rename && card.page ) {
+				// A real page: the template is page-{address}.html, used by the page at /{address}/.
+				new ds.NewDialog( iconButton( 'rename', 'Rename' ), {
+					title: 'Change page address',
+					label: 'Address',
+					placeholder: card.page,
+					value: card.page,
+					submit: 'Rename',
+					hint: ( slug ) => 'Template becomes page-' + slug + '.html, used by the page at /' + slug + '/ (made if missing). The /' + card.page + '/ page is left as it is.',
+					create: async ( slug ) => {
+						if ( slug !== card.page ) {
+							await this.onRename( card, 'page-' + slug );
+						}
+					},
+				} );
+			} else if ( card.rename ) {
 				new ds.NewDialog( iconButton( 'rename', 'Rename' ), {
 					title: 'Rename template',
 					label: 'Template name',

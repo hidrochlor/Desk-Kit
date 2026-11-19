@@ -134,6 +134,34 @@ class Desk_Studio_Build_Api {
 			)
 		);
 
+		// Content hub: post types and their fields (Runtime schema files).
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/content-types',
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => fn() => $this->content_types()->all(),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => fn( WP_REST_Request $request ) => $this->content_types()->save( (array) $request->get_json_params() ),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/content-types/(?P<action>delete|fields|items)',
+			array(
+				'methods'             => array( 'GET', 'POST' ),
+				'callback'            => array( $this, 'content_type_action' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
 			'/design',
@@ -281,6 +309,33 @@ class Desk_Studio_Build_Api {
 
 	public function list_templates() {
 		return $this->templates->all();
+	}
+
+	private $content_types = null;
+
+	private function content_types() {
+		if ( null === $this->content_types ) {
+			$this->content_types = new Desk_Studio_Content_Types( $this->templates );
+		}
+
+		return $this->content_types;
+	}
+
+	/** delete { slug, templates }, fields { slug, fields }, items ?slug. */
+	public function content_type_action( WP_REST_Request $request ) {
+		$slug = (string) $request['slug'];
+
+		switch ( $request['action'] ) {
+			case 'delete':
+				$result = $this->content_types()->delete( $slug, ! empty( $request['templates'] ) );
+				return is_wp_error( $result ) ? $result : array( 'deleted' => $slug );
+
+			case 'fields':
+				return $this->content_types()->save_fields( $slug, (array) $request['fields'] );
+
+			default:
+				return $this->content_types()->items( $slug );
+		}
 	}
 
 	/** The Templates canvas: templates grouped by post type. */

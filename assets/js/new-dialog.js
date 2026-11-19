@@ -16,13 +16,17 @@
 			this.create = create;
 			this.value = value;
 			this.submitLabel = submit;
-			this.root = button.closest( '.ds' ) || document.body;
+			this.button = button;
 			this.modal = null;
 
 			button.addEventListener( 'click', () => this.show() );
 		}
 
 		show() {
+			// Found now, not in the constructor: the button may not have been on the page yet,
+			// and a dialog outside Studio would open behind it.
+			this.root = this.button.closest( '.ds' ) || document.querySelector( '#desk-studio' ) || document.body;
+
 			if ( this.modal ) {
 				this.input.focus();
 				return;
