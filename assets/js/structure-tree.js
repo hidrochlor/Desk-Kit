@@ -1,11 +1,13 @@
 ( function ( ds ) {
 	'use strict';
 
-	// The Structure panel: the open template as a tree, section > div > heading.
+	// The Structure panel: the open template as a tree, section > div > heading. Sections are
+	// the top level (the <main> wrapper is not shown).
 	// A part is shown as its own outer element (e.g. <section> Hero), with what is inside the
 	// part file nested under it. Header and footer are left out: they open from Templates.
 	class StructureTree {
 		static HIDDEN_PARTS = [ 'header', 'footer' ];
+		static SKIPPED_TAGS = [ 'main' ];
 
 		// "hero__title" -> "Title", "site__main" -> "Main", "cards" -> "Cards", "post-title" -> "Post Title".
 		static label( node ) {
@@ -144,13 +146,23 @@
 			this.container.replaceChildren( ...rows );
 		}
 
-		// Rows for a list of nodes. Keys use the position in the full list, so hiding header
-		// and footer does not change which rows are open.
+		// Rows for a list of nodes. Keys use the position in the full list, so hiding rows does
+		// not change which rows are open. Header and footer are left out; a page wrapper such as
+		// <main> is skipped and its sections are shown in its place.
 		rows( nodes, prefix, depth, partSlug ) {
-			return nodes
-				.map( ( node, index ) => ( { node, key: prefix === '' ? String( index ) : prefix + '.' + index } ) )
-				.filter( ( { node } ) => ! StructureTree.HIDDEN_PARTS.includes( node.part ) )
-				.map( ( { node, key } ) => this.row( node, key, depth, partSlug ) );
+			return nodes.flatMap( ( node, index ) => {
+				const key = prefix === '' ? String( index ) : prefix + '.' + index;
+
+				if ( StructureTree.HIDDEN_PARTS.includes( node.part ) ) {
+					return [];
+				}
+
+				if ( ! node.part && StructureTree.SKIPPED_TAGS.includes( node.tag ) ) {
+					return this.rows( node.children, key, depth, partSlug );
+				}
+
+				return [ this.row( node, key, depth, partSlug ) ];
+			} );
 		}
 
 		// What a row shows and selects. A part row stands for the outer element of its file.

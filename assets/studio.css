@@ -426,23 +426,10 @@ html.wp-toolbar {
 	text-overflow: ellipsis;
 }
 
-/* Part rows (a reusable section): tinted text and a faint purple band, so they stand out
-   from plain elements. The selected row still uses the accent background. */
-.ds-node.is-part {
-	background: rgba( 139, 108, 240, 0.08 );
-}
-
-.ds-node.is-part:hover {
-	background: rgba( 139, 108, 240, 0.14 );
-}
-
-.ds-node.is-part.is-active {
-	background: var(--accent-soft);
-}
-
-.ds-node.is-part .ds-node__tag,
-.ds-node.is-part .ds-node__label {
-	color: #b9a6ff;
+/* Only the selected row is purple. */
+.ds-node.is-active .ds-node__tag,
+.ds-node.is-active .ds-node__label {
+	color: #fff;
 }
 
 /* Drag handles: invisible until hovered, then a thin accent line */
@@ -876,8 +863,10 @@ html.wp-toolbar {
 	user-select: text;
 }
 
+/* WordPress admin colours every h3 dark grey, which vanishes on this dark modal. */
 .ds-design__body h3 {
 	margin: 20px 0 4px;
+	color: var(--text);
 	font-size: 13px;
 }
 
@@ -920,10 +909,22 @@ html.wp-toolbar {
 	cursor: pointer;
 }
 
-.ds-design__hex,
-.ds-design__name,
-.ds-design__slug {
-	width: 110px;
+.ds-design__hex {
+	width: 90px;
+}
+
+.ds-design__name {
+	width: 130px;
+}
+
+/* The code name SCSS uses, shown, not typed */
+.ds-design__code {
+	width: 140px;
+	overflow: hidden;
+	color: var(--muted);
+	font: 11.5px ui-monospace, Consolas, monospace;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .ds-design__stack {

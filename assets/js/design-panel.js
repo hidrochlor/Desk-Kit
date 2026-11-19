@@ -58,12 +58,45 @@
 			return button;
 		}
 
+		// "Dark Blue" -> "dark-blue": the code name SCSS uses.
+		static slugify( text ) {
+			return String( text )
+				.toLowerCase()
+				.replace( /[^a-z0-9]+/g, '-' )
+				.replace( /^[^a-z]+|-+$/g, '' )
+				.slice( 0, 31 );
+		}
+
+		// One Name box. The code name ($color-x) is shown beside it, not typed. A saved row keeps
+		// its code name even if the Name changes, so styles that use it never break. A new row
+		// takes its code name from the Name as you type.
+		nameWithCode( row, data, prefix ) {
+			const name = input( data.name, prefix === 'color' ? 'e.g. Primary' : 'e.g. Heading', 'ds-design__name' );
+			const code = el( 'code', 'ds-design__code' );
+			const locked = Boolean( data.slug );
+
+			row.dataset.slug = data.slug || '';
+
+			const update = () => {
+				const slug = locked ? data.slug : DesignPanel.slugify( name.value );
+
+				row.dataset.slug = slug;
+				code.textContent = slug ? '$' + prefix + '-' + slug : '';
+				code.title = slug
+					? 'In SCSS: $' + prefix + '-' + slug + '  or  var(--' + prefix + '-' + slug + ')' + ( locked ? '. Fixed once saved.' : '' )
+					: '';
+			};
+
+			name.addEventListener( 'input', update );
+			update();
+
+			return [ name, code ];
+		}
+
 		colorRow( data ) {
 			const row = el( 'div', 'ds-design__row' );
 			const picker = el( 'input', 'ds-design__picker' );
 			const hex = input( data.color, '#1a1a2e', 'ds-design__hex' );
-			const name = input( data.name, 'Label', 'ds-design__name' );
-			const slug = input( data.slug, 'code-name', 'ds-design__slug' );
 
 			picker.type = 'color';
 
@@ -81,15 +114,13 @@
 			toPicker();
 
 			row.dataset.kind = 'color';
-			row.append( picker, hex, name, slug, this.removeButton( row ) );
+			row.append( picker, hex, ...this.nameWithCode( row, data, 'color' ), this.removeButton( row ) );
 			return row;
 		}
 
 		fontRow( data ) {
 			const row = el( 'div', 'ds-design__row' );
 			const stack = input( data.fontFamily, "Georgia, 'Times New Roman', serif", 'ds-design__stack' );
-			const name = input( data.name, 'Label', 'ds-design__name' );
-			const slug = input( data.slug, 'code-name', 'ds-design__slug' );
 			const sample = el( 'span', 'ds-design__sample', 'Aa Bb 123' );
 
 			const updateSample = () => {
@@ -100,7 +131,7 @@
 			updateSample();
 
 			row.dataset.kind = 'font';
-			row.append( sample, stack, name, slug, this.removeButton( row ) );
+			row.append( sample, ...this.nameWithCode( row, data, 'font' ), stack, this.removeButton( row ) );
 			return row;
 		}
 
@@ -111,12 +142,12 @@
 				colors: [ ...this.colors.children ].map( ( row ) => ( {
 					color: value( row, '.ds-design__hex' ),
 					name: value( row, '.ds-design__name' ),
-					slug: value( row, '.ds-design__slug' ),
+					slug: row.dataset.slug,
 				} ) ),
 				fonts: [ ...this.fonts.children ].map( ( row ) => ( {
 					fontFamily: value( row, '.ds-design__stack' ),
 					name: value( row, '.ds-design__name' ),
-					slug: value( row, '.ds-design__slug' ),
+					slug: row.dataset.slug,
 				} ) ),
 			};
 		}
@@ -126,13 +157,11 @@
 
 			try {
 				const result = await ds.Api.saveDesign( this.collect() );
+				const error = result.compile && result.compile.error;
 
-				if ( result.compile && result.compile.error ) {
-					this.setStatus( 'Saved, but SCSS has an error: ' + result.compile.error, true );
-				} else {
-					this.setStatus( 'Saved' );
-				}
-
+				// Reload so new rows show their code names as fixed.
+				await this.open();
+				this.setStatus( error ? 'Saved, but SCSS has an error: ' + error : 'Saved', Boolean( error ) );
 				this.onSaved();
 			} catch ( error ) {
 				this.setStatus( error.message || 'Save failed.', true );

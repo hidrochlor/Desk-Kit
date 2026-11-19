@@ -203,7 +203,8 @@ class Desk_Studio_Design {
 
 	/**
 	 * Replaces the marked block and keeps anything else in the file. A file without
-	 * markers (the starter one) is replaced.
+	 * markers keeps its lines and gets the block added at the end, so Studio's values
+	 * win over any older copies of the same variables above it.
 	 */
 	private function merge_tokens( $colors, $fonts ) {
 		$block = $this->tokens_block( $colors, $fonts );
@@ -213,7 +214,8 @@ class Desk_Studio_Design {
 		$end   = strpos( $old, self::END );
 
 		if ( false === $start || false === $end || $end < $start ) {
-			return $block;
+			$kept = rtrim( $old );
+			return '' === $kept ? $block : $kept . "\n\n" . $block;
 		}
 
 		return substr( $old, 0, $start ) . $block . ltrim( substr( $old, $end + strlen( self::END ) ), "\r\n" );

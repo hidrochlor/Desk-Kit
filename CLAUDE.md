@@ -26,7 +26,8 @@ Parts:
 - Block theme: `parts/`, `templates/`, `theme.json`. Native Gutenberg blocks with BEM class names.
 - A part named `x` = `parts/x.html` + `styles/components/_x.scss` + `assets/js/components/x.js`.
 - SCSS is compiled by scssphp (vendored) into `assets/css/main.css` from `_tokens.scss` + all `styles/components/_*.scss`. Compiled CSS is committed because the live server cannot compile.
-- Never overwrite the user's `_tokens.scss` (Design settings write it).
+- Never overwrite the user's `_tokens.scss` (Design settings write it). Studio only replaces the block between its `desk-design:start/end` markers; a file without markers keeps its lines and gets the block appended.
+- Settings > Design: one Name box per color/font. The code name (slug, `$color-x`) is shown beside it, derived from the Name for new rows and fixed once saved.
 - Local only: the plugin refuses to run on non-local hosts (`Desk_Studio_Guard`).
 
 ## Code layout
@@ -42,7 +43,8 @@ Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local 
 - No autosave. Save with Ctrl+S only, from anywhere (the canvas forwards Ctrl+S to Studio). Style saves swap the stylesheet without reloading the canvas; other saves reload it.
 - Structure panel shows the open TEMPLATE as a tree (section > div > heading). It starts collapsed and does not change when other files open.
   - Rows read `<tag> Name`; the name comes from the BEM class (`hero__title` -> "Title", `site__main` -> "Main"), or the block name when there is no class.
-  - A part shows as its outer element (`<section> Hero`, tinted purple) with its contents nested under it. Parts' outer group uses `tagName: section`.
+  - Sections are the top level: the `<main>` wrapper is not shown (`SKIPPED_TAGS`). A part shows as its outer element (`<section> Hero`) with its contents nested under it. Parts' outer group uses `tagName: section`.
+  - Only the selected row is purple; parts are not tinted.
   - Header and footer are hidden here; they open only from Templates.
   - Clicking a row highlights it, opens its file, puts the HTML pane on its line and the Styles pane on its rule (`ScssLocator`, BEM `&__x` nesting aware).
 - Panes the user closed stay closed. Only opening a file from Artefacts or a template from Templates reveals its pane.

@@ -239,11 +239,12 @@ class Desk_Studio_Page {
 						<section class="ds-modal__content ds-design" id="ds-design">
 							<div class="ds-design__body">
 								<h3>Colors</h3>
-								<p class="ds-design__help">The code name is what SCSS uses: <code>$color-primary</code> and <code>var(--color-primary)</code>. Renaming one breaks places that use the old name.</p>
+								<p class="ds-design__help">Pick a color and give it a name. The grey text beside each name is what you write in SCSS, e.g. <code>$color-primary</code> or <code>var(--color-primary)</code>. It is fixed once saved, so changing the name later never breaks your styles.</p>
 								<div class="ds-design__colors"></div>
 								<button type="button" class="ds-btn ds-design__add-color">Add color</button>
 								<h3>Fonts</h3>
-								<p class="ds-design__help">Font lists use fonts already on the visitor's device. Google Fonts come later.</p>
+								<p class="ds-design__help">The font list is tried left to right, e.g. <code>Georgia, serif</code>. It can only use fonts already on the visitor's device for now; Google Fonts come later. Use it in SCSS as <code>$font-heading</code> or <code>var(--font-heading)</code>.</p>
+								<p class="ds-design__help">Save updates two files: <code>theme.json</code> (the colors and fonts offered in the block editor) and <code>styles/_tokens.scss</code> (the SCSS variables). Your own lines in <code>_tokens.scss</code> are kept.</p>
 								<div class="ds-design__fonts"></div>
 								<button type="button" class="ds-btn ds-design__add-font">Add font</button>
 							</div>
