@@ -80,7 +80,26 @@
 			}
 
 			const css = wp.CodeMirror.hint && wp.CodeMirror.hint.css;
-			return css ? css( cm ) : null;
+			const found = css ? css( cm ) : null;
+
+			if ( found && found.list && found.list.length ) {
+				return found;
+			}
+
+			// Nothing from CSS (e.g. outside any rule, or on an empty line): offer what fits here.
+			// Outside a rule: the part's classes. Inside a rule, before a colon: its elements.
+			const typed = before.match( /[\w-]*$/ )[ 0 ];
+			const depth = ScssHints.depth( cm.getRange( { line: 0, ch: 0 }, cursor ) );
+			const words = depth === 0 ? this.words( '.' ) : /:/.test( before ) ? [] : this.words( '&' );
+			const list = words.filter( ( item ) => item.replace( /^[.&]/, '' ).startsWith( typed ) || item.startsWith( typed ) );
+
+			return list.length ? { list, from: { line: cursor.line, ch: cursor.ch - typed.length }, to: cursor } : null;
+		}
+
+		// How many { } blocks the cursor is inside (comments and strings ignored roughly).
+		static depth( text ) {
+			const clean = text.replace( /\/\*[\s\S]*?\*\//g, '' ).replace( /\/\/[^\n]*/g, '' ).replace( /"[^"]*"|'[^']*'/g, '' );
+			return ( clean.match( /\{/g ) || [] ).length - ( clean.match( /\}/g ) || [] ).length;
 		}
 
 		// Everything that could follow this first character.

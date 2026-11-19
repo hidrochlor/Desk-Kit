@@ -12,6 +12,8 @@ html.wp-toolbar {
 }
 
 .ds {
+	/* Native controls (select lists, checkboxes, scrollbars) drawn dark too. */
+	color-scheme: dark;
 	--bg: #151518;
 	--panel: #1c1c20;
 	--raised: #25252b;
@@ -491,6 +493,120 @@ html.wp-toolbar {
 	background: var(--bg);
 	color: var(--text);
 	font: 12px ui-monospace, Consolas, monospace;
+}
+
+/* Selected panel, under Structure. */
+.ds-props {
+	flex: none;
+	max-height: 55%;
+	padding: 8px 10px 12px;
+	overflow: auto;
+	border-top: 1px solid var(--line);
+	background: var(--panel);
+}
+
+.ds-props[hidden] {
+	display: none;
+}
+
+.ds-props__head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 8px;
+	align-items: baseline;
+	margin-bottom: 8px;
+	font-weight: 600;
+}
+
+.ds-props__cls {
+	color: var(--muted);
+	font: 10.5px ui-monospace, Consolas, monospace;
+	font-weight: 400;
+}
+
+.ds-props__field {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	margin-bottom: 10px;
+}
+
+.ds-props__label {
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.ds-props__help {
+	margin: 0;
+	color: var(--muted);
+	font-size: 10.5px;
+	line-height: 1.4;
+	opacity: 0.8;
+}
+
+.ds-props input[type='text'],
+.ds-props textarea,
+.ds-props select {
+	width: 100%;
+	min-height: 26px;
+	padding: 3px 6px;
+	border: 1px solid var(--line);
+	border-radius: 5px;
+	background: var(--bg);
+	color: var(--text);
+	font: inherit;
+	box-shadow: none;
+}
+
+.ds-props select option {
+	background: var(--panel);
+	color: var(--text);
+}
+
+.ds-props select option:checked {
+	background: var(--accent);
+	color: #fff;
+}
+
+.ds-props textarea {
+	resize: vertical;
+	font: 12px/1.45 ui-monospace, Consolas, monospace;
+}
+
+.ds-props input[type='text']:focus,
+.ds-props textarea:focus,
+.ds-props select:focus {
+	border-color: var(--accent);
+	outline: none;
+}
+
+.ds-props__check {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	margin: -4px 0 10px;
+	color: var(--text);
+}
+
+.ds-props__image {
+	display: grid;
+	height: 90px;
+	margin-bottom: 6px;
+	overflow: hidden;
+	border: 1px dashed var(--line);
+	border-radius: 6px;
+	color: var(--muted);
+	place-items: center;
+}
+
+.ds-props__image img {
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+}
+
+.ds-props .ds-btn {
+	margin-bottom: 10px;
 }
 
 /* Styles locked until the section has a class. */
@@ -1025,11 +1141,13 @@ li.CodeMirror-hint-active {
 	border-top: 1px solid var(--line);
 }
 
-.ds-design__status {
+.ds-design__status,
+.ds-site__status {
 	color: var(--muted);
 }
 
-.ds-design__status.is-error {
+.ds-design__status.is-error,
+.ds-site__status.is-error {
 	color: var(--danger);
 }
 

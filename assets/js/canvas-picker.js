@@ -23,10 +23,12 @@
 
 		// resolve(path) -> { key, used } or null: the row a place belongs to (used = how many steps
 		// of the place are that row's own element). onPick(key): a row's element was clicked.
-		constructor( frame, { resolve, onPick } ) {
+		// onDelete(): Delete or Backspace pressed on the canvas (deletes the selected element).
+		constructor( frame, { resolve, onPick, onDelete } ) {
 			this.frame = frame;
 			this.resolve = resolve;
 			this.onPick = onPick;
+			this.onDelete = onDelete;
 			this.picked = null; // the place of the selected element
 
 			frame.addEventListener( 'load', () => this.attach() );
@@ -116,6 +118,14 @@
 			doc.documentElement.addEventListener( 'mouseleave', () => this.clearAttr( CanvasPicker.HOVER ) );
 			doc.addEventListener( 'click', ( event ) => this.click( event ), true );
 			doc.addEventListener( 'submit', ( event ) => event.preventDefault(), true );
+			doc.addEventListener( 'keydown', ( event ) => {
+				const typing = event.target.closest && event.target.closest( 'input, textarea, select, [contenteditable]' );
+
+				if ( ( event.key === 'Delete' || event.key === 'Backspace' ) && ! typing && this.picked ) {
+					event.preventDefault();
+					this.onDelete();
+				}
+			} );
 
 			if ( this.picked ) {
 				this.mark( this.picked, false );

@@ -52,6 +52,7 @@ class Desk_Studio_Components {
 		sort( $names );
 
 		$list = array();
+		$used = $this->used();
 
 		foreach ( $names as $name ) {
 			$files = array();
@@ -63,6 +64,7 @@ class Desk_Studio_Components {
 			$list[] = array(
 				'name'  => $name,
 				'files' => $files,
+				'used'  => in_array( $name, $used, true ),
 			);
 		}
 
@@ -104,6 +106,51 @@ class Desk_Studio_Components {
 
 			if ( false === file_put_contents( $abs, $starts[ $type ], LOCK_EX ) ) {
 				return new WP_Error( 'desk_studio_write', 'Could not create the files.', array( 'status' => 500 ) );
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Slugs of the parts that templates and parts use (in "slug":"x").
+	 */
+	public function used() {
+		$used  = array();
+		$files = array_merge(
+			glob( WP_CONTENT_DIR . '/' . self::THEME . '/templates/*.html' ) ?: array(),
+			glob( WP_CONTENT_DIR . '/' . self::THEME . '/parts/*.html' ) ?: array()
+		);
+
+		foreach ( $files as $file ) {
+			if ( preg_match_all( '/"slug"\s*:\s*"([a-z0-9-]+)"/', (string) file_get_contents( $file ), $matches ) ) {
+				$used = array_merge( $used, $matches[1] );
+			}
+		}
+
+		return array_values( array_unique( $used ) );
+	}
+
+	/**
+	 * Deletes a part's three files. Refused while a template or part still uses it, and for
+	 * header and footer. Committed files can be brought back from Git.
+	 *
+	 * @return true|WP_Error
+	 */
+	public function delete( $name ) {
+		if ( ! $this->is_valid_name( $name ) || in_array( $name, array( 'header', 'footer' ), true ) ) {
+			return new WP_Error( 'desk_studio_name', 'That part cannot be deleted.', array( 'status' => 400 ) );
+		}
+
+		if ( in_array( $name, $this->used(), true ) ) {
+			return new WP_Error( 'desk_studio_used', 'A page still uses "' . $name . '". Remove it there first.', array( 'status' => 409 ) );
+		}
+
+		foreach ( $this->paths( $name ) as $rel ) {
+			$abs = WP_CONTENT_DIR . '/' . $rel;
+
+			if ( is_file( $abs ) && ! unlink( $abs ) ) {
+				return new WP_Error( 'desk_studio_delete', 'Could not delete ' . $rel . '.', array( 'status' => 500 ) );
 			}
 		}
 

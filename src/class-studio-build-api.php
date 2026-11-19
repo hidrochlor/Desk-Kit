@@ -14,13 +14,15 @@ class Desk_Studio_Build_Api {
 	private $design;
 	private $templates;
 	private $selection;
+	private $site_settings;
 
-	public function __construct( Desk_Studio_Components $components, Desk_Studio_Compiler $compiler, Desk_Studio_Design $design, Desk_Studio_Templates $templates, Desk_Studio_Selection $selection ) {
-		$this->components = $components;
-		$this->compiler   = $compiler;
-		$this->design     = $design;
-		$this->templates  = $templates;
-		$this->selection  = $selection;
+	public function __construct( Desk_Studio_Components $components, Desk_Studio_Compiler $compiler, Desk_Studio_Design $design, Desk_Studio_Templates $templates, Desk_Studio_Selection $selection, Desk_Studio_Site_Settings $site_settings ) {
+		$this->components    = $components;
+		$this->compiler      = $compiler;
+		$this->design        = $design;
+		$this->templates     = $templates;
+		$this->selection     = $selection;
+		$this->site_settings = $site_settings;
 	}
 
 	public function register() {
@@ -46,6 +48,22 @@ class Desk_Studio_Build_Api {
 							'required' => true,
 							'type'     => 'string',
 						),
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/components/delete',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'delete_component' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				'args'                => array(
+					'name' => array(
+						'required' => true,
+						'type'     => 'string',
 					),
 				),
 			)
@@ -118,6 +136,23 @@ class Desk_Studio_Build_Api {
 				'methods'             => 'GET',
 				'callback'            => array( $this, 'state' ),
 				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/site-settings',
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( $this->site_settings, 'read' ),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( $this, 'save_site_settings' ),
+					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				),
 			)
 		);
 
@@ -200,6 +235,10 @@ class Desk_Studio_Build_Api {
 		return array( 'sig' => md5( implode( '|', $parts ) ) );
 	}
 
+	public function save_site_settings( WP_REST_Request $request ) {
+		return $this->site_settings->save( $request->get_json_params() );
+	}
+
 	public function save_selection( WP_REST_Request $request ) {
 		$result = $this->selection->write( (array) $request->get_json_params() );
 
@@ -252,6 +291,22 @@ class Desk_Studio_Build_Api {
 			'name'    => $name,
 			'files'   => $this->components->paths( $name ),
 			'compile' => $this->compile_report( $compiled ),
+		);
+	}
+
+	/**
+	 * Deletes an unused part's files, then rebuilds main.css without its styles.
+	 */
+	public function delete_component( WP_REST_Request $request ) {
+		$result = $this->components->delete( (string) $request['name'] );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return array(
+			'deleted' => true,
+			'compile' => $this->compile_report( $this->compiler->compile() ),
 		);
 	}
 

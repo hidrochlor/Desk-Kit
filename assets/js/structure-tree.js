@@ -171,7 +171,7 @@
 		entries() {
 			const list = [];
 			const walk = ( nodes, prefix, file, depth ) => this.items( nodes, prefix, file ).forEach( ( { key, view } ) => {
-				list.push( { key, ...view.entry, isTop: depth === 0, count: view.children.length, select: view.select } );
+				list.push( { key, ...view.entry, title: view.label, isTop: depth === 0, count: view.children.length, select: view.select } );
 				walk( view.children, key, view.childPart, depth + 1 );
 			} );
 

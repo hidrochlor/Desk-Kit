@@ -17,7 +17,8 @@
 		static NAME = /^[a-z][a-z0-9-]*(__[a-z0-9-]+)?(--[a-z0-9-]+)?$/;
 
 		// app: { openFile(file), onDone(file, line), onMessage(text, isError = true), partNames(),
-		//        createPart(name), renamePart(from, to), styles(file) -> Styles pane or null }
+		//        createPart(name), renamePart(from, to), offerPartDelete(name),
+		//        styles(file) -> Styles pane or null }
 		constructor( { editors, structure, app } ) {
 			this.editors = editors;
 			this.structure = structure;
@@ -177,6 +178,8 @@
 
 		// ---- Delete ----
 
+		// Deleting a part row takes it off the page. When no page uses the part any more, its files
+		// can go too (asked first; committed files can be brought back from Git).
 		remove( entry ) {
 			return this.run( async () => {
 				if ( ! entry || ! ( await this.app.openFile( entry.file ) ) ) {
@@ -193,6 +196,41 @@
 				this.pane().replaceText( ds.BlockSync.apply( text, [ ds.BlockSync.removal( text, node ) ] ) );
 				await this.pane().saveFile();
 				this.app.onDone( entry.file, 0 );
+
+				if ( entry.isPart ) {
+					await this.app.offerPartDelete( entry.label );
+				}
+
+				return true;
+			} );
+		}
+
+		// ---- Selected panel: tag, text, link, image, aria-label ----
+
+		// target: the block whose element changes ({ file, line }: for a part row, its outer element).
+		// select: the Structure row to keep selected afterwards ({ file, line }).
+		updateElement( target, select, changes ) {
+			return this.run( async () => {
+				if ( ! ( await this.app.openFile( target.file ) ) ) {
+					return false;
+				}
+
+				const text = this.pane().value();
+				const node = ds.BlockParser.findLine( ds.BlockParser.parse( text ), target.line );
+
+				if ( ! node ) {
+					return false;
+				}
+
+				const next = ds.ElementMarkup.apply( text, node, changes );
+
+				if ( next === text ) {
+					return false;
+				}
+
+				this.pane().replaceText( next );
+				await this.pane().saveFile();
+				this.app.onDone( select.file, select.line );
 				return true;
 			} );
 		}

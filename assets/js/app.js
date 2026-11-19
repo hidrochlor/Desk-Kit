@@ -52,13 +52,22 @@
 					partNames: () => new Set( this.parts.items.map( ( part ) => part.name ) ),
 					createPart: ( name ) => this.createPart( name ),
 					renamePart: ( from, to ) => this.renamePart( from, to ),
+					offerPartDelete: ( name ) => this.offerPartDelete( name ),
 					styles: ( file ) => this.stylesFor( file ),
 				},
+			} );
+
+			// The Selected panel: tag, text, link, image and aria-label of the selected element.
+			this.propsTarget = null;
+			this.props = new ds.PropsPanel( root.querySelector( '#ds-props' ), {
+				onChange: ( changes ) => this.changeElement( changes ),
+				chooseImage: () => this.chooseImage(),
 			} );
 
 			// Click-to-select on the canvas: the same as clicking that element's Structure row.
 			this.picker = new ds.CanvasPicker( root.querySelector( '#ds-frame' ), {
 				resolve: ( path ) => this.structure.resolvePath( path ),
+				onDelete: () => this.actions.remove( this.structure.selectedEntry() ),
 				onPick: ( key ) => {
 					const hit = this.structure.selectKey( key );
 
@@ -283,9 +292,105 @@
 				await this.selectNode( hit );
 			} else {
 				this.picker.clear();
+				this.showProps( '' );
 			}
 
 			this.updateStyleLock();
+		}
+
+		// ---- Selected panel ----
+
+		// A file key ('' = the page's template, else a part slug) -> its path.
+		pathFor( file ) {
+			if ( file === '' ) {
+				return this.page ? this.page.file : '';
+			}
+
+			const part = this.parts.find( file );
+			return part ? part.files.html : '';
+		}
+
+		// Shows the Selected panel for a Structure row. A part row edits its outer element.
+		async showProps( key ) {
+			const entry = key ? this.structure.byKey.get( key ) : null;
+
+			if ( ! entry ) {
+				this.propsTarget = null;
+				this.props.clear();
+				return;
+			}
+
+			const target = entry.isPart ? entry.outer : { file: entry.file, line: entry.line };
+			let info = null;
+
+			if ( target && this.pathFor( target.file ) ) {
+				const text = await this.textOf( this.pathFor( target.file ) );
+				info = ds.ElementMarkup.info( text, ds.BlockParser.findLine( ds.BlockParser.parse( text ), target.line ) );
+			}
+
+			this.propsTarget = target ? { target, select: { file: entry.file, line: entry.line } } : null;
+			this.props.show( entry, info );
+		}
+
+		changeElement( changes ) {
+			if ( this.propsTarget ) {
+				this.actions.updateElement( this.propsTarget.target, this.propsTarget.select, changes );
+			}
+		}
+
+		// WordPress's Media Library, for one image. Resolves to { id, url, alt } or null.
+		chooseImage() {
+			return new Promise( ( resolve ) => {
+				if ( ! window.wp || ! wp.media ) {
+					resolve( null );
+					return;
+				}
+
+				const frame = wp.media( { title: 'Choose an image', library: { type: 'image' }, multiple: false, button: { text: 'Use this image' } } );
+				let picked = null;
+
+				frame.on( 'select', () => {
+					const item = frame.state().get( 'selection' ).first().toJSON();
+					picked = { id: item.id, url: item.url, alt: item.alt || '' };
+				} );
+				frame.on( 'close', () => window.setTimeout( () => resolve( picked ), 0 ) );
+				frame.open();
+			} );
+		}
+
+		// After a part row was deleted: if no page uses the part any more, offer to delete its files.
+		async offerPartDelete( name ) {
+			await this.parts.load();
+
+			const part = this.parts.find( name );
+
+			if ( ! part || part.used || [ 'header', 'footer' ].includes( name ) ) {
+				return;
+			}
+
+			const files = Object.values( part.files ).filter( Boolean );
+			const ask = [
+				'No page uses "' + name + '" any more. Delete its files too?',
+				'',
+				...files,
+				'',
+				'Files you committed can be brought back from Git.',
+			].join( '\n' );
+
+			if ( ! window.confirm( ask ) ) {
+				return;
+			}
+
+			try {
+				await ds.Api.deleteComponent( name );
+				files.forEach( ( path ) => ds.EditorPane.forgetAll( path ) );
+				this.structure.partCache.delete( name );
+				await this.parts.load();
+				this.watcher.mute();
+				this.canvas.refreshStyles();
+			} catch ( error ) {
+				this.editors.pane( 'html' ).setStatus( error.message || 'Could not delete the part.', true );
+			}
 		}
 
 		// The open part's own classes (not WordPress's), in page order: its root class comes first.
@@ -350,7 +455,7 @@
 		// highlighted, the file it lives in opens, the HTML goes to its line and the Styles pane
 		// goes to its rule. Panes the user closed stay closed.
 		// focus: false keeps the keyboard where it was (Structure keys keep working).
-		async selectNode( { line, htmlLine, cls, partSlug, index = 0, count = 1 }, focus = true ) {
+		async selectNode( { line, htmlLine, cls, partSlug, key = '', index = 0, count = 1 }, focus = true ) {
 			if ( partSlug ) {
 				const open = this.source && this.source.kind === 'part' && this.source.name === partSlug;
 				const part = this.parts.find( partSlug );
@@ -369,6 +474,8 @@
 			const part = partSlug ? this.parts.find( partSlug ) : null;
 			const styles = part && cls ? this.editors.pane( 'scss' ) : null;
 			const stylesLine = styles && styles.goToRule( cls, false ) ? ds.ScssLocator.find( styles.value(), cls ) : 0;
+
+			this.showProps( key );
 
 			this.writeSelection( {
 				page: this.page ? this.page.title : '',
@@ -536,13 +643,24 @@
 				this.lastSig = null;
 				this.hints.loadTokens();
 			} );
+			const site = new ds.SiteSettings( root.querySelector( '#ds-site' ) );
 			const closeSettings = () => {
 				modal.hidden = true;
 			};
 
+			// Settings tabs: Design, Site.
+			const showTab = ( name ) => {
+				modal.querySelectorAll( '[data-settings-tab]' ).forEach( ( tab ) => tab.classList.toggle( 'is-active', tab.dataset.settingsTab === name ) );
+				root.querySelector( '#ds-design' ).hidden = name !== 'design';
+				root.querySelector( '#ds-site' ).hidden = name !== 'site';
+				( name === 'site' ? site : design ).open();
+			};
+
+			modal.querySelectorAll( '[data-settings-tab]' ).forEach( ( tab ) => tab.addEventListener( 'click', () => showTab( tab.dataset.settingsTab ) ) );
+
 			root.querySelector( '#ds-open-settings' ).addEventListener( 'click', () => {
 				modal.hidden = false;
-				design.open();
+				showTab( 'design' );
 			} );
 			root.querySelector( '#ds-close-settings' ).addEventListener( 'click', closeSettings );
 			modal.addEventListener( 'pointerdown', ( event ) => {

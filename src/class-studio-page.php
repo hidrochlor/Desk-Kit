@@ -58,6 +58,9 @@ class Desk_Studio_Page {
 			'slots'   => array_keys( self::SLOTS ),
 		);
 
+		// The Media Library, for choosing images in the Selected panel.
+		wp_enqueue_media();
+
 		wp_enqueue_style( 'desk-studio-xterm', DESK_STUDIO_URL . 'assets/vendor/xterm/xterm.css', array(), '5.5.0' );
 		wp_enqueue_style( 'desk-studio', DESK_STUDIO_URL . 'assets/studio.css', array( 'code-editor', 'desk-studio-xterm' ), DESK_STUDIO_VERSION );
 		wp_enqueue_script( 'desk-studio-xterm', DESK_STUDIO_URL . 'assets/vendor/xterm/xterm.js', array(), '5.5.0', true );
@@ -81,13 +84,16 @@ class Desk_Studio_Page {
 			'editor-panels',
 			'file-view',
 			'block-inserter',
+			'element-markup',
 			'block-actions',
+			'props-panel',
 			'canvas',
 			'canvas-picker',
 			'side-panels',
 			'view-screens',
 			'watcher',
 			'design-panel',
+			'site-settings',
 			'terminal',
 			'app',
 		);
@@ -190,6 +196,7 @@ class Desk_Studio_Page {
 				<section class="ds-side__panel" data-panel="structure">
 					<header class="ds-head"><span id="ds-structure-title">Structure</span></header>
 					<div class="ds-scroll" id="ds-structure"></div>
+					<div class="ds-props" id="ds-props" hidden></div>
 				</section>
 				<section class="ds-side__panel" data-panel="components" hidden>
 					<header class="ds-head"><span>Components</span></header>
@@ -292,7 +299,8 @@ class Desk_Studio_Page {
 					</header>
 					<div class="ds-modal__main">
 						<nav class="ds-modal__nav">
-							<button type="button" class="is-active">Design</button>
+							<button type="button" class="is-active" data-settings-tab="design">Design</button>
+							<button type="button" data-settings-tab="site">Site</button>
 						</nav>
 						<section class="ds-modal__content ds-design" id="ds-design">
 							<div class="ds-design__body">
@@ -309,6 +317,21 @@ class Desk_Studio_Page {
 							<footer class="ds-modal__foot">
 								<span class="ds-design__status"></span>
 								<button type="button" class="ds-btn ds-btn--primary ds-design__save">Save</button>
+							</footer>
+						</section>
+						<section class="ds-modal__content ds-design" id="ds-site" data-settings-panel="site" hidden>
+							<div class="ds-design__body">
+								<h3>Uploads</h3>
+								<label class="ds-props__check">
+									<input type="checkbox" class="ds-site__svg">
+									Allow SVG uploads (safe SVG)
+								</label>
+								<p class="ds-design__help">Only administrators can upload SVG files. Every file is cleaned before WordPress saves it: scripts, event handlers and links to other sites are removed, and files with DOCTYPE or ENTITY tricks are refused.</p>
+								<p class="ds-design__help">Saved in <code>plugins/desk-runtime/settings.json</code>, so it reaches the live site with the next deploy.</p>
+							</div>
+							<footer class="ds-modal__foot">
+								<span class="ds-site__status"></span>
+								<button type="button" class="ds-btn ds-btn--primary ds-site__save">Save</button>
 							</footer>
 						</section>
 					</div>

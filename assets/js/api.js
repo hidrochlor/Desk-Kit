@@ -53,6 +53,9 @@
 
 		createComponent: ( name ) => call( { path: NS + '/components', method: 'POST', data: { name } } ),
 
+		// Deletes an unused part's three files (refused while a page uses it).
+		deleteComponent: ( name ) => call( { path: NS + '/components/delete', method: 'POST', data: { name } } ),
+
 		renameComponent: ( from, to ) => call( { path: NS + '/components/rename', method: 'POST', data: { from, to } } ),
 
 		templates: () => call( { path: NS + '/templates' } ),
@@ -69,6 +72,11 @@
 		state: () => call( { path: NS + '/state' } ),
 
 		helper: () => call( { path: NS + '/helper' } ),
+
+		// Settings > Site (plugins/desk-runtime/settings.json).
+		siteSettings: () => call( { path: NS + '/site-settings' } ),
+
+		saveSiteSettings: ( data ) => call( { path: NS + '/site-settings', method: 'POST', data } ),
 
 		// What is selected, for Claude.
 		saveSelection: ( data ) => call( { path: NS + '/selection', method: 'POST', data } ),
