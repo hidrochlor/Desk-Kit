@@ -17,6 +17,10 @@ Parts:
 - NEVER point deploys at the live site or push to live without Victor saying so.
 - Local site: Local by Flywheel, themadcopywriter.local, PHP 8.2, WP 7.1.x, Windows 11.
 - Never commit `helper/node_modules/` or `helper/.token`.
+- The two repos are nested on disk: this folder has its own `.git` inside the site repo's folder, and the site repo's `.gitignore` excludes it. Run git for Studio inside `plugins/desk-studio`, for the site inside `wp-content`. Check which repo you are in before committing.
+- Workflow: Studio changes are pushed to this repo as commits, and Victor clicks Sync in VS Code. No more zips. Pull before editing so Victor's own edits are not overwritten.
+- Line endings are LF (`.gitattributes`); `.cmd` files stay CRLF.
+- Full design and phase plan: `docs/build-plan.md`.
 
 ## Rules
 - Block theme: `parts/`, `templates/`, `theme.json`. Native Gutenberg blocks with BEM class names.
@@ -47,6 +51,8 @@ Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local 
 - Header/footer builder settings; Google Fonts loading.
 - Chat panel (stream-json) was tried and removed at Victor's request; old code is not in this repo.
 - Repeat the live-site deploy later, with a backup first.
+- Deploy button (plan phase 2) is not built; deploys are done from VS Code.
+- Second site: move Studio to a shared folder and junction it into each site's plugins folder. First make WordPress pass the site's `wp-content` path to the helper; `WORKDIR` in `helper/server.js` walks up from its own folder, which breaks through a junction.
 
 ## How to work with Victor
 - Direct and terse. Explain a situation in plain words before asking him to decide.
