@@ -18,7 +18,7 @@ Parts:
 - Local site: Local by Flywheel, themadcopywriter.local, PHP 8.2, WP 7.1.x, Windows 11.
 - Never commit `helper/node_modules/` or `helper/.token`.
 - The two repos are nested on disk: this folder has its own `.git` inside the site repo's folder, and the site repo's `.gitignore` excludes it. Run git for Studio inside `plugins/desk-studio`, for the site inside `wp-content`. Check which repo you are in before committing.
-- Workflow: Studio changes are pushed to this repo as commits, and Victor clicks Sync in VS Code. No more zips. Pull before editing so Victor's own edits are not overwritten.
+- Workflow: all work is done with Claude Code in VS Code, editing these files directly (Claude Desktop and zips are no longer used). Victor commits and syncs from VS Code's Source Control.
 - Line endings are LF (`.gitattributes`); `.cmd` files stay CRLF.
 - Full design and phase plan: `docs/build-plan.md`.
 
@@ -34,13 +34,19 @@ PHP (`src/`), one class per file, autoloaded by `class-studio-loader.php` (`Desk
 - REST namespace `desk-studio/v1`: tree, file (GET/PUT with mtime 409 conflict check), components, templates, compile, design, state, helper.
 - `state` = md5 of editable file path:mtime. `main.css` is excluded.
 
-JS (`assets/js/`), one class per file under `window.DeskStudio`, loaded in dependency order by `Desk_Studio_Page`: Api, Layout, BlockParser, StructureTree, FileTree, NewRow, PartList, TemplateList, EditorPane, EditorPanels, Canvas (+CanvasResizer), SidePanels, Watcher, DesignPanel, Terminal, app.js (class `Studio` wires everything).
+JS (`assets/js/`), one class per file under `window.DeskStudio`, loaded in dependency order by `Desk_Studio_Page`: Api, Layout, BlockParser, ScssLocator, StructureTree, FileTree, NewRow, PartList, TemplateList, EditorPane, EditorPanels, Canvas (+CanvasResizer), SidePanels, Watcher, DesignPanel, Terminal, app.js (class `Studio` wires everything).
 
 Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local origin check. `/` = pty running claude in wp-content. `/watch` = pushes `{"t":"changed"}` on file changes (ignores `main.css`). Start with `helper/start-helper.cmd`. Restart it after changing `server.js`.
 
 ## Behaviours to keep
-- No autosave. Save with Ctrl+S only. Style saves swap the stylesheet without reloading the canvas; other saves reload it.
-- Structure panel shows the open TEMPLATE as a tree (section > div > heading). It starts collapsed and does not change when other files open. Clicking a row only highlights it and opens the matching file at that line. Part rows expand to show the part's contents.
+- No autosave. Save with Ctrl+S only, from anywhere (the canvas forwards Ctrl+S to Studio). Style saves swap the stylesheet without reloading the canvas; other saves reload it.
+- Structure panel shows the open TEMPLATE as a tree (section > div > heading). It starts collapsed and does not change when other files open.
+  - Rows read `<tag> Name`; the name comes from the BEM class (`hero__title` -> "Title", `site__main` -> "Main"), or the block name when there is no class.
+  - A part shows as its outer element (`<section> Hero`, tinted purple) with its contents nested under it. Parts' outer group uses `tagName: section`.
+  - Header and footer are hidden here; they open only from Templates.
+  - Clicking a row highlights it, opens its file, puts the HTML pane on its line and the Styles pane on its rule (`ScssLocator`, BEM `&__x` nesting aware).
+- Panes the user closed stay closed. Only opening a file from Artefacts or a template from Templates reveals its pane.
+- Left-rail tooltips are one word.
 - Artefacts tree: all folders collapsed, generated files hidden.
 - Never let the compile write `main.css` when the output is unchanged (it caused a refresh loop).
 - Panel widths are remembered in localStorage `deskStudioLayout`. A panel with no width resets all widths.

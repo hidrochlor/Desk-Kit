@@ -426,8 +426,22 @@ html.wp-toolbar {
 	text-overflow: ellipsis;
 }
 
-/* Part rows: only the tag is tinted; the background is kept for the selected row */
-.ds-node.is-part .ds-node__tag {
+/* Part rows (a reusable section): tinted text and a faint purple band, so they stand out
+   from plain elements. The selected row still uses the accent background. */
+.ds-node.is-part {
+	background: rgba( 139, 108, 240, 0.08 );
+}
+
+.ds-node.is-part:hover {
+	background: rgba( 139, 108, 240, 0.14 );
+}
+
+.ds-node.is-part.is-active {
+	background: var(--accent-soft);
+}
+
+.ds-node.is-part .ds-node__tag,
+.ds-node.is-part .ds-node__label {
 	color: #b9a6ff;
 }
 

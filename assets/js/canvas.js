@@ -21,6 +21,15 @@
 
 				style.textContent = 'html{scrollbar-width:none;margin-top:0!important}::-webkit-scrollbar{display:none}#wpadminbar{display:none!important}';
 				doc.head.append( style );
+
+				// After a click in the canvas, keys go to the site page, and Ctrl+S would open the
+				// browser's "Save as". Pass it to Studio instead, which saves the editors.
+				doc.addEventListener( 'keydown', ( event ) => {
+					if ( ( event.ctrlKey || event.metaKey ) && event.key.toLowerCase() === 's' ) {
+						event.preventDefault();
+						document.dispatchEvent( new KeyboardEvent( 'keydown', { key: 's', ctrlKey: true, bubbles: true } ) );
+					}
+				} );
 			} catch ( error ) {
 				// A page from another origin cannot be styled. Leave it.
 			}

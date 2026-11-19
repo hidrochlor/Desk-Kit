@@ -68,6 +68,7 @@ class Desk_Studio_Page {
 			'api',
 			'layout',
 			'block-parser',
+			'scss-locator',
 			'structure-tree',
 			'file-tree',
 			'new-row',
@@ -134,10 +135,10 @@ class Desk_Studio_Page {
 		<div id="desk-studio" class="ds">
 			<nav class="ds-rail" aria-label="Studio">
 				<div class="ds-rail__group">
-					<button type="button" class="ds-rail__btn is-active" data-panel="structure" title="Structure: the elements of what is open"><?php echo $icons['tree']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-					<button type="button" class="ds-rail__btn" data-panel="parts" title="Parts: reusable sections"><?php echo $icons['box']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-					<button type="button" class="ds-rail__btn" data-panel="templates" title="Templates: header, footer, single, archive"><?php echo $icons['layout']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-					<button type="button" class="ds-rail__btn" data-panel="artefacts" title="Artefacts: theme files"><?php echo $icons['folder']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+					<button type="button" class="ds-rail__btn is-active" data-panel="structure" title="Structure"><?php echo $icons['tree']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+					<button type="button" class="ds-rail__btn" data-panel="parts" title="Parts"><?php echo $icons['box']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+					<button type="button" class="ds-rail__btn" data-panel="templates" title="Templates"><?php echo $icons['layout']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+					<button type="button" class="ds-rail__btn" data-panel="artefacts" title="Artefacts"><?php echo $icons['folder']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 				</div>
 				<div class="ds-rail__group">
 					<button type="button" class="ds-rail__btn is-active" id="ds-toggle-editors" title="Show or hide editor panels"><?php echo $icons['panels']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>

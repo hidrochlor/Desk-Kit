@@ -116,7 +116,7 @@
 		}
 
 		async openTemplate( template ) {
-			if ( ! ( await this.editors.open( 'html', template.file ) ) ) {
+			if ( ! ( await this.editors.open( 'html', template.file, { reveal: true } ) ) ) {
 				return false;
 			}
 
@@ -135,7 +135,7 @@
 		async openFile( path ) {
 			const slot = SLOT_FOR_EXTENSION[ path.split( '.' ).pop().toLowerCase() ] || 'html';
 
-			if ( ! ( await this.editors.open( slot, path ) ) ) {
+			if ( ! ( await this.editors.open( slot, path, { reveal: true } ) ) ) {
 				return false;
 			}
 
@@ -145,23 +145,14 @@
 		}
 
 		// A row in the Structure panel was clicked. The panel keeps showing the page; the row is
-		// only highlighted and the matching file opens in the editor.
-		async selectNode( { node, partSlug } ) {
-			if ( node.part ) {
-				const part = this.parts.find( node.part );
-
-				if ( part ) {
-					await this.openPart( part, undefined, false );
-				}
-
-				return;
-			}
-
+		// highlighted, the file it lives in opens, the HTML goes to its line and the Styles pane
+		// goes to its rule. Panes the user closed stay closed.
+		async selectNode( { line, cls, partSlug } ) {
 			if ( partSlug ) {
 				const open = this.source && this.source.kind === 'part' && this.source.name === partSlug;
 				const part = this.parts.find( partSlug );
 
-				if ( ! open && part && ! ( await this.openPart( part, undefined, false ) ) ) {
+				if ( ! part || ( ! open && ! ( await this.openPart( part, undefined, false ) ) ) ) {
 					return;
 				}
 			} else if ( this.page && ! ( this.source && this.source.kind === 'template' && this.source.name === this.page.title ) ) {
@@ -170,7 +161,11 @@
 				}
 			}
 
-			this.editors.pane( 'html' ).goToLine( node.line );
+			this.editors.pane( 'html' ).goToLine( line );
+
+			if ( partSlug && cls ) {
+				this.editors.pane( 'scss' ).goToRule( cls );
+			}
 		}
 
 		// ---- Saving and changes on disk ----

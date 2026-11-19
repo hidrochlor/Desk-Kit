@@ -47,6 +47,25 @@
 			this.cm.focus();
 		}
 
+		// Styles pane: jumps to the rule for a class and selects its first line.
+		goToRule( cls ) {
+			if ( ! this.cm ) {
+				return false;
+			}
+
+			const line = ds.ScssLocator.find( this.value(), cls );
+
+			if ( ! line ) {
+				this.setStatus( 'No rule for .' + cls + ' yet' );
+				return false;
+			}
+
+			this.setStatus( '' );
+			this.goToLine( line );
+			this.cm.setSelection( { line: line - 1, ch: 0 }, { line: line - 1, ch: this.cm.getLine( line - 1 ).length } );
+			return true;
+		}
+
 		extension( path ) {
 			return path.split( '.' ).pop().toLowerCase();
 		}

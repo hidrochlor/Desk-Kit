@@ -83,15 +83,22 @@
 			this.slots.forEach( ( key ) => this.panes[ key ].refresh() );
 		}
 
-		// Opens a file in the pane it belongs to, and shows that pane.
-		async open( slot, path ) {
+		// Opens a file in the pane it belongs to. A pane the user closed stays closed unless
+		// reveal is set (the user asked for this one file).
+		async open( slot, path, { reveal = false } = {} ) {
 			const opened = await this.panes[ slot ].open( path );
 
-			if ( opened && this.state[ slot ] === false ) {
-				this.setVisible( slot, true );
+			if ( opened && reveal ) {
+				this.reveal( slot );
 			}
 
 			return opened;
+		}
+
+		reveal( slot ) {
+			if ( this.state[ slot ] === false ) {
+				this.setVisible( slot, true );
+			}
 		}
 
 		async checkDisk() {

@@ -88,8 +88,8 @@ class Desk_Studio_Components {
 		}
 
 		$starts = array(
-			'html' => '<!-- wp:group {"className":"' . $name . '"} -->' . "\n" .
-				'<div class="wp-block-group ' . $name . '"></div>' . "\n" .
+			'html' => '<!-- wp:group {"tagName":"section","className":"' . $name . '"} -->' . "\n" .
+				'<section class="wp-block-group ' . $name . '"></section>' . "\n" .
 				'<!-- /wp:group -->' . "\n",
 			'scss' => '.' . $name . " {\n}\n",
 			'js'   => '// ' . $name . "\n",
