@@ -79,6 +79,7 @@ class Desk_Studio_Page {
 			'file-view',
 			'block-inserter',
 			'canvas',
+			'canvas-picker',
 			'side-panels',
 			'view-screens',
 			'watcher',
@@ -145,7 +146,7 @@ class Desk_Studio_Page {
 			'image'    => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-9 8"/>',
 			'link'     => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
 			'save'     => '<path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
-			'deploy'   => '<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+			'deploy'   => '<path d="M7 18.5a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8a4.25 4.25 0 0 1 .7 8.45"/><path d="M12 20.5V12M9 15l3-3 3 3"/>',
 		);
 
 		return '<svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true">' . $paths[ $name ] . '</svg>';
@@ -203,8 +204,22 @@ class Desk_Studio_Page {
 						<span class="ds-canvas-size" id="ds-canvas-size"></span>
 					</div>
 				</div>
+				<div class="ds-split ds-split--row" data-split="editor"></div>
+				<section class="ds-editor">
+					<?php foreach ( self::SLOTS as $key => $label ) : ?>
+						<div class="ds-slot" data-slot="<?php echo esc_attr( $key ); ?>" data-label="<?php echo esc_attr( $label ); ?>">
+							<header class="ds-slot__head">
+								<span class="ds-slot__label"><?php echo esc_html( $label ); ?></span>
+								<span class="ds-slot__name"></span>
+								<span class="ds-slot__status"></span>
+								<button type="button" class="ds-iconbtn ds-slot__close" title="Close panel"><?php echo $icons['close']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+							</header>
+							<div class="ds-slot__body"></div>
+						</div>
+					<?php endforeach; ?>
+				</section>
 				<div class="ds-canvasbar">
-					<span class="ds-canvasbar__title" id="ds-page-title">Home</span>
+					<span></span>
 					<div class="ds-seg" id="ds-inserts">
 						<?php foreach ( array( 'section', 'div', 'heading', 'image', 'link' ) as $insert ) : ?>
 							<button type="button" class="ds-iconbtn" data-insert="<?php echo esc_attr( $insert ); ?>" title="Insert <?php echo esc_attr( $insert ); ?>"><?php echo $icons[ $insert ]; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
@@ -221,20 +236,6 @@ class Desk_Studio_Page {
 						<button type="button" class="ds-iconbtn" id="ds-deploy" title="Deploy (coming soon)" disabled><?php echo $icons['deploy']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 					</div>
 				</div>
-				<div class="ds-split ds-split--row" data-split="editor"></div>
-				<section class="ds-editor">
-					<?php foreach ( self::SLOTS as $key => $label ) : ?>
-						<div class="ds-slot" data-slot="<?php echo esc_attr( $key ); ?>" data-label="<?php echo esc_attr( $label ); ?>">
-							<header class="ds-slot__head">
-								<span class="ds-slot__label"><?php echo esc_html( $label ); ?></span>
-								<span class="ds-slot__name"></span>
-								<span class="ds-slot__status"></span>
-								<button type="button" class="ds-iconbtn ds-slot__close" title="Close panel"><?php echo $icons['close']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-							</header>
-							<div class="ds-slot__body"></div>
-						</div>
-					<?php endforeach; ?>
-				</section>
 			</main>
 
 			<div class="ds-split ds-split--col" data-split="claude"></div>

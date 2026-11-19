@@ -24,8 +24,23 @@
 			} );
 
 			this.structure = new ds.StructureTree( root.querySelector( '#ds-structure' ), root.querySelector( '#ds-structure-title' ), {
-				onSelect: ( hit ) => this.selectNode( hit ),
+				onSelect: ( hit ) => {
+					this.picker.mark( hit.cls, hit.index );
+					this.selectNode( hit );
+				},
 				loadPart: async ( slug ) => ( await ds.Api.readFile( THEME + 'parts/' + slug + '.html' ) ).content,
+			} );
+
+			// Click-to-select on the canvas: the same as clicking that element's Structure row.
+			this.picker = new ds.CanvasPicker( root.querySelector( '#ds-frame' ), {
+				known: () => this.structure.classes(),
+				onPick: ( { cls, index } ) => {
+					const hit = this.structure.selectClass( cls, index );
+
+					if ( hit ) {
+						this.selectNode( hit );
+					}
+				},
 			} );
 
 			// Full-screen views. Each has its own editor, separate from the bottom panes.
@@ -107,7 +122,6 @@
 
 			this.source = { kind: 'part', name: part.name };
 			this.editors.pane( 'scss' ).reportCompile( compile, '' );
-			this.root.querySelector( '#ds-page-title' ).textContent = part.name;
 			if ( highlight ) {
 				this.structure.highlightPart( part.name );
 			}
@@ -124,7 +138,10 @@
 			this.editors.pane( 'js' ).clear( 'Templates have no script.' );
 
 			this.source = { kind: 'template', name: template.title };
-			this.root.querySelector( '#ds-page-title' ).textContent = template.title;
+			if ( template.preview !== this.canvas.url ) {
+				this.picker.clear();
+			}
+
 			this.canvas.navigate( template.preview );
 			this.page = template;
 			this.structure.setTemplate( this.editors.pane( 'html' ).value(), template.title );
@@ -160,7 +177,7 @@
 		// A row in the Structure panel was clicked. The panel keeps showing the page; the row is
 		// highlighted, the file it lives in opens, the HTML goes to its line and the Styles pane
 		// goes to its rule. Panes the user closed stay closed.
-		async selectNode( { line, cls, partSlug } ) {
+		async selectNode( { line, cls, partSlug, index = 0, count = 1 } ) {
 			if ( partSlug ) {
 				const open = this.source && this.source.kind === 'part' && this.source.name === partSlug;
 				const part = this.parts.find( partSlug );
@@ -176,9 +193,26 @@
 
 			this.editors.pane( 'html' ).goToLine( line );
 
-			if ( partSlug && cls ) {
-				this.editors.pane( 'scss' ).goToRule( cls );
-			}
+			const part = partSlug ? this.parts.find( partSlug ) : null;
+			const styles = part && cls ? this.editors.pane( 'scss' ) : null;
+			const stylesLine = styles && styles.goToRule( cls ) ? ds.ScssLocator.find( styles.value(), cls ) : 0;
+
+			this.writeSelection( {
+				page: this.page ? this.page.title : '',
+				template: this.page ? this.page.file : '',
+				file: part ? part.files.html : this.page ? this.page.file : '',
+				line,
+				cls,
+				index,
+				count,
+				styles: part && part.files.scss ? part.files.scss : '',
+				stylesLine,
+			} );
+		}
+
+		// The note Claude reads to know what "this" means (plugins/desk-studio/.selection.md).
+		writeSelection( data ) {
+			ds.Api.saveSelection( data ).catch( () => {} );
 		}
 
 		// ---- Saving and changes on disk ----

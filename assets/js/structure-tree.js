@@ -116,13 +116,58 @@
 			};
 			const key = find( this.nodes, '' );
 
-			if ( ! key ) {
-				return;
+			if ( key ) {
+				this.activate( key );
 			}
+		}
 
+		// Selects a row, opens the rows above it and scrolls it into view.
+		activate( key ) {
 			this.active = key;
 			key.split( '.' ).slice( 0, -1 ).forEach( ( _, i, all ) => this.open.add( all.slice( 0, i + 1 ).join( '.' ) ) );
 			this.render();
+
+			const row = this.container.querySelector( '.ds-node.is-active' );
+
+			if ( row ) {
+				row.scrollIntoView( { block: 'nearest' } );
+			}
+		}
+
+		// Every row in page order, open or closed: its key and what it selects.
+		entries() {
+			const list = [];
+			const walk = ( nodes, prefix, partSlug ) => this.items( nodes, prefix, partSlug ).forEach( ( { key, view } ) => {
+				list.push( { key, select: view.select } );
+				walk( view.children, key, view.childPart );
+			} );
+
+			walk( this.nodes, '', '' );
+			return list;
+		}
+
+		// The classes a row can be found by (for click-to-select on the canvas).
+		classes() {
+			return new Set( this.entries().map( ( entry ) => entry.select.cls ).filter( Boolean ) );
+		}
+
+		// Which copy of its class a row is: the 2nd .card__title is 1. Also how many there are.
+		copyOf( key, cls ) {
+			const same = this.entries().filter( ( entry ) => entry.select.cls === cls );
+			return { index: Math.max( 0, same.findIndex( ( entry ) => entry.key === key ) ), count: same.length };
+		}
+
+		// Canvas click: select the row for this copy of a class. Returns what the row selects, or null.
+		selectClass( cls, index ) {
+			const same = this.entries().filter( ( entry ) => entry.select.cls === cls );
+			const hit = same[ Math.min( index, same.length - 1 ) ];
+
+			if ( ! hit ) {
+				return null;
+			}
+
+			this.activate( hit.key );
+			return { ...hit.select, index: Math.min( index, same.length - 1 ), count: same.length };
 		}
 
 		clear() {
@@ -146,10 +191,10 @@
 			this.container.replaceChildren( ...rows );
 		}
 
-		// Rows for a list of nodes. Keys use the position in the full list, so hiding rows does
-		// not change which rows are open. Header and footer are left out; a page wrapper such as
-		// <main> is skipped and its sections are shown in its place.
-		rows( nodes, prefix, depth, partSlug ) {
+		// The nodes that get a row, with their keys. Keys use the position in the full list, so
+		// hiding rows does not change which rows are open. Header and footer are left out; a page
+		// wrapper such as <main> is skipped and its sections are shown in its place.
+		items( nodes, prefix, partSlug ) {
 			return nodes.flatMap( ( node, index ) => {
 				const key = prefix === '' ? String( index ) : prefix + '.' + index;
 
@@ -158,11 +203,15 @@
 				}
 
 				if ( ! node.part && StructureTree.SKIPPED_TAGS.includes( node.tag ) ) {
-					return this.rows( node.children, key, depth, partSlug );
+					return this.items( node.children, key, partSlug );
 				}
 
-				return [ this.row( node, key, depth, partSlug ) ];
+				return [ { key, view: this.describe( node, partSlug ) } ];
 			} );
+		}
+
+		rows( nodes, prefix, depth, partSlug ) {
+			return this.items( nodes, prefix, partSlug ).map( ( { key, view } ) => this.row( view, key, depth ) );
 		}
 
 		// What a row shows and selects. A part row stands for the outer element of its file.
@@ -190,9 +239,8 @@
 			};
 		}
 
-		// partSlug: which part file this node's line number belongs to ('' = the open template).
-		row( node, key, depth, partSlug ) {
-			const view = this.describe( node, partSlug );
+		// view.select.partSlug: which part file the row's line number belongs to ('' = the open template).
+		row( view, key, depth ) {
 			const wrap = document.createElement( 'div' );
 			const line = document.createElement( 'div' );
 			const expandable = view.children.length > 0;
@@ -236,7 +284,7 @@
 
 			line.addEventListener( 'click', () => {
 				this.active = key;
-				this.onSelect( view.select );
+				this.onSelect( { ...view.select, ...this.copyOf( key, view.select.cls ) } );
 				this.render();
 			} );
 

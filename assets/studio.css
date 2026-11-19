@@ -504,13 +504,6 @@ html.wp-toolbar {
 	color: var(--muted);
 }
 
-.ds-canvasbar__title {
-	overflow: hidden;
-	font-weight: 600;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .ds-seg {
 	display: flex;
 	gap: 2px;

@@ -2,11 +2,13 @@
 
 Read this first. It replaces the chat history from the session that built this.
 
+**Selection:** when Victor says "this", "here" or "the selected element", read `plugins/desk-studio/.selection.md` first. It names the element (class and which copy), its markup file and line, and its SCSS rule line, from his last click on the canvas or in the Structure panel.
+
 ## What this is
 Desk Studio is Victor's personal, local-only WordPress plugin: a visual studio inside WP admin. He uses it to rebuild his site themadcopywriter.com. It is never deployed.
 
 Parts:
-- Live canvas: an iframe of the site (`?desk-preview=1`, admin bar hidden), with drag grips. Under it, the canvas bar: page name (left), insert buttons section/div/heading/image/link (centre), width icons, reload, save all, deploy (placeholder, disabled) (right).
+- Live canvas: an iframe of the site (`?desk-preview=1`, admin bar hidden), with drag grips. The canvas bar sits at the very bottom, under the code panes: insert buttons section/div/heading/image/link (centre), width icons, reload, save all, deploy (cloud icon, placeholder, disabled) (right). No page name.
 - Three bottom code panes: HTML, Styles (SCSS), Script.
 - A Claude Code terminal on the right (xterm.js to a local Node helper that runs the real `claude` CLI; no API key).
 - Left rail: Structure and Components (side panels); Templates and Artefacts (full-screen views). Bottom: toggle editors, toggle Claude, Settings (design tokens modal), exit.
@@ -31,11 +33,11 @@ Parts:
 - Local only: the plugin refuses to run on non-local hosts (`Desk_Studio_Guard`).
 
 ## Code layout
-PHP (`src/`), one class per file, autoloaded by `class-studio-loader.php` (`Desk_Studio_Foo_Bar` -> `class-studio-foo-bar.php`). `Desk_Studio_Services` builds things lazily. Main classes: Plugin, Page, Files, Components, Templates, Compiler, Design, Build_Api, Guard.
-- REST namespace `desk-studio/v1`: tree, file (GET/PUT with mtime 409 conflict check), components, templates, compile, design, state, helper.
+PHP (`src/`), one class per file, autoloaded by `class-studio-loader.php` (`Desk_Studio_Foo_Bar` -> `class-studio-foo-bar.php`). `Desk_Studio_Services` builds things lazily. Main classes: Plugin, Page, Files, Components, Templates, Compiler, Design, Build_Api, Selection, Guard.
+- REST namespace `desk-studio/v1`: tree, file (GET/PUT with mtime 409 conflict check), components, templates, compile, design, state, helper, selection (POST: writes `.selection.md`, not tracked).
 - `state` = md5 of editable file path:mtime. `main.css` is excluded.
 
-JS (`assets/js/`), one class per file under `window.DeskStudio`, loaded in dependency order by `Desk_Studio_Page`: Api, Layout, BlockParser, ScssLocator, StructureTree, FileTree, NewDialog, PartStore, TemplateList, EditorPane, EditorPanels, FileView, BlockInserter, Canvas (+CanvasResizer), SidePanels, ViewScreens, Watcher, DesignPanel, Terminal, app.js (class `Studio` wires everything).
+JS (`assets/js/`), one class per file under `window.DeskStudio`, loaded in dependency order by `Desk_Studio_Page`: Api, Layout, BlockParser, ScssLocator, StructureTree, FileTree, NewDialog, PartStore, TemplateList, EditorPane, EditorPanels, FileView, BlockInserter, Canvas (+CanvasResizer), CanvasPicker, SidePanels, ViewScreens, Watcher, DesignPanel, Terminal, app.js (class `Studio` wires everything).
 
 Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local origin check. `/` = pty running claude in wp-content. `/watch` = pushes `{"t":"changed"}` on file changes (ignores `main.css`). Start with `helper/start-helper.cmd`. Restart it after changing `server.js`.
 
@@ -47,6 +49,7 @@ Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local 
   - Only the selected row is purple; parts are not tinted.
   - Header and footer are hidden here; they open only from the Templates view.
   - Clicking a row highlights it, opens its file, puts the HTML pane on its line and the Styles pane on its rule (`ScssLocator`, BEM `&__x` nesting aware).
+- Click-to-select (`CanvasPicker`) is always on, no toggle: hovering the canvas outlines the nearest element with a BEM class the Structure panel knows; a click does exactly what clicking its Structure row does, and writes the selection note. Elements are matched by class + copy number (2nd `.card__title` = 2nd `card__title` row in page order, `StructureTree.entries()`). Structure row clicks outline the element on the canvas too. The canvas never follows links (a link click used to reload the canvas). In `<main>` every click is swallowed; in header and footer only links are stopped, so menu toggles work. Header and footer are not selectable (not in Structure).
 - Templates and Artefacts are full-screen views (`ViewScreens`), not popups, and do not leave Studio. Each has its own editor (`FileView`, file tabs when there are several). They never touch the canvas, Structure or bottom panes. Close with X, Esc, the same rail icon, or Structure/Components.
   - Templates view: header and footer (tabs HTML/Styles/Script), page templates, + for a new template (centered `NewDialog`, sits high on screen). Post types and fields will live here (not in Settings). Tabs get fleshed out as we go.
   - Artefacts view: file tree on the left, the clicked file's code on the right.
@@ -60,7 +63,8 @@ Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local 
 - Panel widths are remembered in localStorage `deskStudioLayout`. A panel with no width resets all widths.
 
 ## Parked / ideas, not requested yet
-- Click-to-select elements on the canvas.
+- Block markup writer (rest of plan phase 5): change the selected element from Studio (class, text, tag) and have Studio write the block markup. To be designed together.
+- Header and footer are not selectable on the canvas (they are hidden from Structure).
 - Real `portfolio` schema (13 ACF keys) in `plugins/desk-runtime/schema`.
 - Header/footer builder settings; Google Fonts loading.
 - Chat panel (stream-json) was tried and removed at Victor's request; old code is not in this repo.

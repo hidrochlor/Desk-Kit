@@ -36,6 +36,9 @@
 
 		state: () => wp.apiFetch( { path: NS + '/state' } ),
 
+		// What is selected, for Claude.
+		saveSelection: ( data ) => wp.apiFetch( { path: NS + '/selection', method: 'POST', data } ),
+
 		helper: () => wp.apiFetch( { path: NS + '/helper' } ),
 	};
 } )( ( window.DeskStudio = window.DeskStudio || {} ) );

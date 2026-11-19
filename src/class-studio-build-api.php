@@ -13,12 +13,14 @@ class Desk_Studio_Build_Api {
 	private $compiler;
 	private $design;
 	private $templates;
+	private $selection;
 
-	public function __construct( Desk_Studio_Components $components, Desk_Studio_Compiler $compiler, Desk_Studio_Design $design, Desk_Studio_Templates $templates ) {
+	public function __construct( Desk_Studio_Components $components, Desk_Studio_Compiler $compiler, Desk_Studio_Design $design, Desk_Studio_Templates $templates, Desk_Studio_Selection $selection ) {
 		$this->components = $components;
 		$this->compiler   = $compiler;
 		$this->design     = $design;
 		$this->templates  = $templates;
+		$this->selection  = $selection;
 	}
 
 	public function register() {
@@ -101,6 +103,16 @@ class Desk_Studio_Build_Api {
 
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
+			'/selection',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'save_selection' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
 			'/helper',
 			array(
 				'methods'             => 'GET',
@@ -166,6 +178,12 @@ class Desk_Studio_Build_Api {
 		sort( $parts );
 
 		return array( 'sig' => md5( implode( '|', $parts ) ) );
+	}
+
+	public function save_selection( WP_REST_Request $request ) {
+		$result = $this->selection->write( (array) $request->get_json_params() );
+
+		return is_wp_error( $result ) ? $result : array( 'saved' => true );
 	}
 
 	public function list_templates() {
