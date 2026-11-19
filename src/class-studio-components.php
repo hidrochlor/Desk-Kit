@@ -87,11 +87,14 @@ class Desk_Studio_Components {
 			}
 		}
 
+		// A real, named section: screen readers announce it by its heading.
 		$starts = array(
 			'html' => '<!-- wp:group {"tagName":"section","className":"' . $name . '"} -->' . "\n" .
-				'<section class="wp-block-group ' . $name . '"></section>' . "\n" .
+				'<section class="wp-block-group ' . $name . '"><!-- wp:heading {"className":"' . $name . '__title"} -->' . "\n" .
+				'<h2 class="wp-block-heading ' . $name . '__title">Section title</h2>' . "\n" .
+				'<!-- /wp:heading --></section>' . "\n" .
 				'<!-- /wp:group -->' . "\n",
-			'scss' => '.' . $name . " {\n}\n",
+			'scss' => '.' . $name . " {\n\t&__title {\n\t}\n}\n",
 			'js'   => '// ' . $name . "\n",
 		);
 
@@ -105,6 +108,92 @@ class Desk_Studio_Components {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Renames a part: its three files, its BEM classes (from, from__x, from--y become to, to__x,
+	 * to--y) in its HTML, SCSS and script, and its slug wherever a template or part uses it.
+	 * Header and footer keep their names (the theme relies on them).
+	 *
+	 * @return true|WP_Error
+	 */
+	public function rename( $from, $to ) {
+		if ( ! $this->is_valid_name( $from ) || ! $this->is_valid_name( $to ) ) {
+			return new WP_Error( 'desk_studio_name', 'Use lowercase letters, numbers and dashes, starting with a letter.', array( 'status' => 400 ) );
+		}
+
+		if ( in_array( $from, array( 'header', 'footer' ), true ) ) {
+			return new WP_Error( 'desk_studio_fixed', 'Header and footer keep their names.', array( 'status' => 400 ) );
+		}
+
+		$old = $this->paths( $from );
+		$new = $this->paths( $to );
+
+		if ( ! is_file( WP_CONTENT_DIR . '/' . $old['html'] ) ) {
+			return new WP_Error( 'desk_studio_missing', 'That part does not exist.', array( 'status' => 404 ) );
+		}
+
+		foreach ( $new as $rel ) {
+			if ( file_exists( WP_CONTENT_DIR . '/' . $rel ) ) {
+				return new WP_Error( 'desk_studio_exists', 'A part called "' . $to . '" already exists.', array( 'status' => 409 ) );
+			}
+		}
+
+		foreach ( $old as $type => $rel ) {
+			$abs = WP_CONTENT_DIR . '/' . $rel;
+
+			if ( ! is_file( $abs ) ) {
+				continue;
+			}
+
+			$text = (string) file_get_contents( $abs );
+			$text = 'html' === $type ? $this->rename_html_classes( $text, $from, $to ) : $this->rename_code_classes( $text, $from, $to );
+
+			if ( false === file_put_contents( WP_CONTENT_DIR . '/' . $new[ $type ], $text, LOCK_EX ) ) {
+				return new WP_Error( 'desk_studio_write', 'Could not write the renamed files.', array( 'status' => 500 ) );
+			}
+
+			unlink( $abs );
+		}
+
+		// Every template and part that uses the old slug.
+		$users = array_merge(
+			glob( WP_CONTENT_DIR . '/' . self::THEME . '/templates/*.html' ) ?: array(),
+			glob( WP_CONTENT_DIR . '/' . self::THEME . '/parts/*.html' ) ?: array()
+		);
+
+		foreach ( $users as $file ) {
+			$text    = (string) file_get_contents( $file );
+			$updated = preg_replace( '/("slug"\s*:\s*")' . preg_quote( $from, '/' ) . '"/', '${1}' . $to . '"', $text );
+
+			if ( $updated !== $text ) {
+				file_put_contents( $file, $updated, LOCK_EX );
+			}
+		}
+
+		return true;
+	}
+
+	/** BEM class names inside class="..." attributes and "className" values. */
+	private function rename_html_classes( $text, $from, $to ) {
+		return preg_replace_callback(
+			'/((?:\sclass=|"className":)")([^"]*)"/',
+			function ( $match ) use ( $from, $to ) {
+				return $match[1] . $this->rename_code_classes( $match[2], $from, $to, '' ) . '"';
+			},
+			$text
+		);
+	}
+
+	/**
+	 * "from__x" and "from--y" anywhere; ".from" in SCSS and scripts; in a class list (no dot)
+	 * a bare "from" too.
+	 */
+	private function rename_code_classes( $text, $from, $to, $dot = '\.' ) {
+		$name = preg_quote( $from, '/' );
+		$text = preg_replace( '/(?<![\w-])' . $name . '(?=__|--)/', $to, $text );
+
+		return preg_replace( '/(?<![\w-])(' . $dot . ')' . $name . '(?![\w-])/', '${1}' . $to, $text );
 	}
 
 	/**

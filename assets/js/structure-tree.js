@@ -7,8 +7,9 @@
 	// part file nested under it. Header and footer are left out: they open from Templates.
 	//
 	// Rows can be dragged: drop on the top or bottom edge of a row to put the element before or
-	// after it, in the middle of a section or div to put it inside. With a row selected:
-	// Delete removes the element, arrow keys move through the rows and open or close them.
+	// after it, in the middle of a section or div to put it inside. The selected row has rename
+	// and delete buttons. Keys: Delete removes, F2 (or a double click) renames, arrows move
+	// through the rows and open or close them.
 	class StructureTree {
 		static HIDDEN_PARTS = [ 'header', 'footer' ];
 		static SKIPPED_TAGS = [ 'main' ];
@@ -27,9 +28,14 @@
 				.join( ' ' );
 		}
 
+		static ICONS = {
+			rename: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+			delete: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+		};
+
 		// onSelect(select), loadPart(slug) -> text, onMove(source, target, position),
-		// canMove(source, target, position) -> '' or why not, onDelete(entry).
-		constructor( container, titleEl, { onSelect, loadPart, onMove, canMove, onDelete } ) {
+		// canMove(source, target, position) -> '' or why not, onDelete(entry), onRename(entry, value).
+		constructor( container, titleEl, { onSelect, loadPart, onMove, canMove, onDelete, onRename } ) {
 			this.container = container;
 			this.titleEl = titleEl;
 			this.onSelect = onSelect;
@@ -37,6 +43,8 @@
 			this.onMove = onMove;
 			this.canMove = canMove;
 			this.onDelete = onDelete;
+			this.onRename = onRename;
+			this.renaming = '';
 			this.open = new Set();
 			this.active = '';
 			this.partCache = new Map();
@@ -340,7 +348,19 @@
 				this.toggle( key, ! this.open.has( key ) );
 			} );
 
+			if ( this.renaming === key ) {
+				label.replaceWith( this.renameBox( key ) );
+			}
+
+			if ( this.active === key && this.renaming !== key ) {
+				line.append( this.controls( key ) );
+			}
+
 			line.addEventListener( 'click', () => this.choose( key ) );
+			label.addEventListener( 'dblclick', ( event ) => {
+				event.stopPropagation();
+				this.startRename( key );
+			} );
 			this.bindDrag( line, key );
 
 			if ( isOpen ) {
@@ -379,6 +399,94 @@
 			this.onSelect( { ...item.select, ...this.copyOf( key, item.select.cls ) } );
 		}
 
+		// ---- Controls on the selected row ----
+
+		controls( key ) {
+			const item = this.byKey.get( key );
+			const box = document.createElement( 'span' );
+			const button = ( name, title, run, enabled = true ) => {
+				const el = document.createElement( 'button' );
+
+				el.type = 'button';
+				el.className = 'ds-node__btn';
+				el.title = title;
+				el.setAttribute( 'aria-label', title );
+				el.disabled = ! enabled;
+				el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + StructureTree.ICONS[ name ] + '</svg>';
+				el.addEventListener( 'click', ( event ) => {
+					event.stopPropagation();
+					run();
+				} );
+				box.append( el );
+			};
+
+			box.className = 'ds-node__tools';
+			button( 'rename', item && ( item.isPart || item.cls ) ? 'Rename (F2)' : 'Give it a class in the HTML first', () => this.startRename( key ), Boolean( item && ( item.isPart || item.cls ) ) );
+			button( 'delete', 'Delete (Del)', () => this.onDelete( item ) );
+			return box;
+		}
+
+		startRename( key ) {
+			const item = this.byKey.get( key );
+
+			if ( ! item || ! ( item.isPart || item.cls ) ) {
+				return;
+			}
+
+			this.active = key;
+			this.renaming = key;
+			this.render();
+
+			const input = this.container.querySelector( '.ds-node__rename' );
+
+			if ( input ) {
+				input.focus();
+				input.select();
+			}
+		}
+
+		// Enter or leaving the box saves, Esc cancels.
+		renameBox( key ) {
+			const item = this.byKey.get( key );
+			const input = document.createElement( 'input' );
+			let done = false;
+			const finish = ( save ) => {
+				if ( done ) {
+					return;
+				}
+
+				done = true;
+				this.renaming = '';
+				this.render();
+				this.container.focus( { preventScroll: true } );
+
+				if ( save && input.value.trim() && input.value.trim() !== input.defaultValue ) {
+					this.onRename( item, input.value.trim() );
+				}
+			};
+
+			input.className = 'ds-node__rename';
+			input.value = ds.BlockActions.renameValue( item );
+			input.defaultValue = input.value;
+			input.spellcheck = false;
+			input.setAttribute( 'aria-label', item.isPart ? 'Part name' : 'Class name' );
+			input.title = item.isPart ? 'Renames the part: its files, classes and where pages use it' : 'Renames this class (every copy) in the HTML and its styles';
+			input.addEventListener( 'click', ( event ) => event.stopPropagation() );
+			input.addEventListener( 'keydown', ( event ) => {
+				event.stopPropagation();
+
+				if ( event.key === 'Enter' ) {
+					event.preventDefault();
+					finish( true );
+				} else if ( event.key === 'Escape' ) {
+					event.preventDefault();
+					finish( false );
+				}
+			} );
+			input.addEventListener( 'blur', () => finish( true ) );
+			return input;
+		}
+
 		// ---- Keyboard ----
 
 		key( event ) {
@@ -402,6 +510,9 @@
 					break;
 				case 'ArrowLeft':
 					this.toggle( this.active, false );
+					break;
+				case 'F2':
+					this.startRename( this.active );
 					break;
 				case 'Delete':
 				case 'Backspace':

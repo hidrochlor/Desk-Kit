@@ -22,6 +22,9 @@
 		createComponent: ( name ) =>
 			wp.apiFetch( { path: NS + '/components', method: 'POST', data: { name } } ),
 
+		renameComponent: ( from, to ) =>
+			wp.apiFetch( { path: NS + '/components/rename', method: 'POST', data: { from, to } } ),
+
 		templates: () => wp.apiFetch( { path: NS + '/templates' } ),
 
 		createTemplate: ( slug ) =>

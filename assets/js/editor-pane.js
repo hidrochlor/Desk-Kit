@@ -1,20 +1,34 @@
 ( function ( ds ) {
 	'use strict';
 
-	// One editor pane: one file, save, and a check for changes on disk.
+	// One editor pane: shows one file at a time, but keeps every file it opened in its own buffer
+	// (text, undo history, unsaved state). Switching files never asks to discard: unsaved changes
+	// wait in their buffer until Ctrl+S or the save icon, which save every changed file.
 	// Used for the three bottom panes and for the editors inside the full-screen views.
 	class EditorPane {
 		static all = [];
 
-		// The save button in the canvas bar. Ctrl+S does the same: every pane with changes saves.
+		// Called with true/false when any pane gains or loses unsaved changes (the save icon).
+		static onChanges = () => {};
+
+		// The save button in the canvas bar. Ctrl+S does the same: every changed file saves.
 		static saveAll() {
-			EditorPane.all.forEach( ( pane ) => pane.save() );
+			return Promise.all( EditorPane.all.map( ( pane ) => pane.save() ) );
 		}
 
-		// Reloads every pane whose file changed on disk (and has no unsaved changes).
+		static hasChanges() {
+			return EditorPane.all.some( ( pane ) => [ ...pane.buffers.values() ].some( ( buffer ) => buffer.dirty ) );
+		}
+
+		// Reloads every buffer whose file changed on disk (and has no unsaved changes).
 		static async checkAll() {
 			const results = await Promise.all( EditorPane.all.map( ( pane ) => pane.checkDisk() ) );
 			return results.some( Boolean );
+		}
+
+		// A file was renamed or deleted: drop its buffers everywhere.
+		static forgetAll( path ) {
+			EditorPane.all.forEach( ( pane ) => pane.forget( path ) );
 		}
 
 		constructor( options ) {
@@ -25,17 +39,18 @@
 			this.host = root.querySelector( '.ds-slot__body' );
 			this.nameEl = root.querySelector( '.ds-slot__name' );
 			this.statusEl = root.querySelector( '.ds-slot__status' );
-			this.timer = null;
 			this.label = root.dataset.label;
 			this.settings = options.settings;
 			this.onSaved = options.onSaved;
 			this.onChange = options.onChange || ( () => {} );
 
+			this.buffers = new Map(); // path -> { doc, text, mtime, dirty }
 			this.path = null;
-			this.mtime = 0;
+			this.ext = '';
 			this.cm = null;
 			this.textarea = null;
-			this.dirty = false;
+			this.markers = null;
+			this.loading = false;
 
 			document.addEventListener( 'keydown', ( event ) => {
 				if ( ( event.ctrlKey || event.metaKey ) && event.key.toLowerCase() === 's' ) {
@@ -43,6 +58,11 @@
 					this.save();
 				}
 			} );
+		}
+
+		get dirty() {
+			const buffer = this.buffers.get( this.path );
+			return Boolean( buffer && buffer.dirty );
 		}
 
 		// CodeMirror draws nothing while its panel is hidden. Call this when it is shown again.
@@ -86,46 +106,68 @@
 			return true;
 		}
 
-		isHtml() {
-			return Boolean( this.path ) && this.extension( this.path ) === 'html';
-		}
-
-		// Before saving block HTML: copy class/tag changes into the hidden markers and drop blocks
-		// whose HTML was deleted. Done in the editor, so Ctrl+Z still works.
-		tidyBlocks() {
-			if ( ! this.cm || ! this.isHtml() ) {
-				return;
-			}
-
-			const run = ( edits ) => {
-				const cm = this.cm;
-
-				cm.operation( () => {
-					[ ...edits ].sort( ( x, y ) => y.from - x.from ).forEach( ( change ) => {
-						cm.replaceRange( change.text, cm.posFromIndex( change.from ), cm.posFromIndex( change.to ), ds.BlockMarkers.ORIGIN );
-					} );
-				} );
-			};
-
-			run( ds.BlockSync.sync( this.value() ) );
-			run( ds.BlockSync.tidy( this.value() ) );
-		}
-
 		extension( path ) {
 			return path.split( '.' ).pop().toLowerCase();
 		}
 
-		value() {
-			return this.cm ? this.cm.getValue() : this.textarea.value;
+		isHtml( path = this.path ) {
+			return Boolean( path ) && this.extension( path ) === 'html';
 		}
 
-		async open( path ) {
-			if ( this.dirty && ! window.confirm( 'Discard unsaved changes in ' + this.path + '?' ) ) {
-				return false;
+		value() {
+			return this.path ? this.valueOf( this.path ) : '';
+		}
+
+		valueOf( path ) {
+			const buffer = this.buffers.get( path );
+
+			if ( ! buffer ) {
+				return '';
 			}
 
+			return buffer.doc ? buffer.doc.getValue() : buffer.text;
+		}
+
+		// Replaces the text of the shown file in one step (one Ctrl+Z), changing only what differs.
+		// Studio's own edits: the block-marker guard lets them through.
+		replaceText( after ) {
+			const before = this.value();
+
+			if ( before === after ) {
+				return;
+			}
+
+			if ( ! this.cm ) {
+				this.textarea.value = after;
+				this.textarea.dispatchEvent( new Event( 'input' ) );
+				return;
+			}
+
+			let head = 0;
+
+			while ( head < before.length && head < after.length && before[ head ] === after[ head ] ) {
+				head++;
+			}
+
+			let tail = 0;
+
+			while ( tail < before.length - head && tail < after.length - head && before[ before.length - 1 - tail ] === after[ after.length - 1 - tail ] ) {
+				tail++;
+			}
+
+			const cm = this.cm;
+			cm.replaceRange( after.slice( head, after.length - tail ), cm.posFromIndex( head ), cm.posFromIndex( before.length - tail ), ds.BlockMarkers.ORIGIN );
+		}
+
+		// Shows a file. Already open in this pane: its buffer, unsaved changes included.
+		async open( path ) {
 			try {
-				this.mount( path, await ds.Api.readFile( path ) );
+				if ( ! this.buffers.has( path ) ) {
+					const file = await ds.Api.readFile( path );
+					this.buffers.set( path, { doc: null, text: file.content, mtime: file.mtime, dirty: false } );
+				}
+
+				this.show( path );
 				return true;
 			} catch ( error ) {
 				this.setStatus( error.message || 'Could not open the file.', true );
@@ -133,81 +175,179 @@
 			}
 		}
 
-		// Empties the pane, for a component that has no file of this kind.
-		clear( message ) {
-			const note = document.createElement( 'div' );
+		show( path ) {
+			const buffer = this.buffers.get( path );
+			const ext = this.extension( path );
 
-			note.className = 'ds-slot__empty';
-			note.textContent = message || '';
-			this.host.replaceChildren( note );
-			this.cm = null;
-			this.textarea = null;
-			this.path = null;
-			this.nameEl.textContent = '';
-			this.nameEl.title = '';
-			this.setDirty( false );
+			if ( this.cm && this.ext === ext && buffer.doc ) {
+				if ( this.cm.getDoc() !== buffer.doc ) {
+					this.cm.swapDoc( buffer.doc );
+				}
+			} else if ( this.cm && this.ext === ext && this.settings[ ext ] ) {
+				buffer.doc = new wp.CodeMirror.Doc( buffer.text, this.cm.getOption( 'mode' ) );
+				this.cm.swapDoc( buffer.doc );
+			} else {
+				this.mount( path, buffer );
+			}
+
+			this.path = path;
+			this.ext = ext;
+
+			if ( this.markers ) {
+				this.markers.hide();
+			}
+
+			this.nameEl.textContent = path.split( '/' ).pop();
+			this.nameEl.title = path;
+			this.showDirty();
 			this.setStatus( '' );
+			this.refresh();
 		}
 
-		mount( path, file ) {
-			this.host.replaceChildren();
+		// A new editor for this kind of file.
+		mount( path, buffer ) {
+			this.detach();
 
 			const textarea = document.createElement( 'textarea' );
-			textarea.value = file.content;
-			this.host.append( textarea );
+			textarea.value = buffer.doc ? buffer.doc.getValue() : buffer.text;
+			this.host.replaceChildren( textarea );
+			this.textarea = textarea;
+			this.markers = null;
 
 			const settings = this.settings[ this.extension( path ) ];
 
-			if ( settings ) {
-				this.cm = wp.codeEditor.initialize( textarea, settings ).codemirror;
-
-				// Block HTML: hide WordPress's block markers, Studio looks after them.
-				if ( this.extension( path ) === 'html' ) {
-					this.markers = new ds.BlockMarkers( this.cm, ( message ) => this.setStatus( message, true ) );
-				}
-
-				this.cm.on( 'change', () => {
-					this.setDirty( true );
-					this.onChange( this.value() );
-				} );
-			} else {
+			if ( ! settings ) {
 				this.cm = null;
 				textarea.addEventListener( 'input', () => {
-					this.setDirty( true );
-					this.onChange( this.value() );
+					this.buffers.get( this.path ).text = textarea.value;
+					this.changed();
 				} );
-			}
-
-			this.textarea = textarea;
-			this.path = path;
-			this.mtime = file.mtime;
-			this.nameEl.textContent = path.split( '/' ).pop();
-			this.nameEl.title = path;
-			this.setDirty( false );
-			this.setStatus( '' );
-		}
-
-		async save() {
-			if ( ! this.path || ! this.dirty ) {
 				return;
 			}
 
-			this.tidyBlocks();
+			this.cm = wp.codeEditor.initialize( textarea, settings ).codemirror;
+
+			if ( buffer.doc ) {
+				this.cm.swapDoc( buffer.doc );
+			} else {
+				buffer.doc = this.cm.getDoc();
+			}
+
+			this.cm.on( 'change', () => {
+				if ( ! this.loading ) {
+					this.changed();
+				}
+			} );
+
+			// Block HTML: hide WordPress's block markers, Studio looks after them.
+			if ( this.extension( path ) === 'html' ) {
+				this.markers = new ds.BlockMarkers( this.cm, ( message ) => this.setStatus( message, true ) );
+			}
+		}
+
+		// Frees the shown buffer from the editor, so it can be shown again later.
+		detach() {
+			if ( this.cm ) {
+				this.cm.swapDoc( new wp.CodeMirror.Doc( '' ) );
+			}
+
+			this.cm = null;
+			this.ext = '';
+		}
+
+		changed() {
+			this.setDirty( true );
+			this.onChange( this.value() );
+		}
+
+		// Empties the pane, for a part that has no file of this kind. Buffers are kept.
+		clear( message ) {
+			const note = document.createElement( 'div' );
+
+			this.detach();
+			note.className = 'ds-slot__empty';
+			note.textContent = message || '';
+			this.host.replaceChildren( note );
+			this.textarea = null;
+			this.markers = null;
+			this.path = null;
+			this.nameEl.textContent = '';
+			this.nameEl.title = '';
+			this.showDirty();
+			this.setStatus( '' );
+		}
+
+		forget( path ) {
+			if ( ! this.buffers.has( path ) ) {
+				return;
+			}
+
+			if ( this.path === path ) {
+				this.clear( '' );
+			}
+
+			this.buffers.delete( path );
+			EditorPane.onChanges( EditorPane.hasChanges() );
+		}
+
+		// Before saving block HTML: copy class/tag changes into the hidden markers and drop blocks
+		// whose HTML was deleted. Done in the buffer, so Ctrl+Z still works.
+		tidyBlocks( path ) {
+			const buffer = this.buffers.get( path );
+
+			if ( ! buffer || ! buffer.doc || ! this.isHtml( path ) ) {
+				return;
+			}
+
+			const run = ( edits ) => {
+				const doc = buffer.doc;
+
+				[ ...edits ].sort( ( x, y ) => y.from - x.from ).forEach( ( change ) => {
+					doc.replaceRange( change.text, doc.posFromIndex( change.from ), doc.posFromIndex( change.to ), ds.BlockMarkers.ORIGIN );
+				} );
+			};
+
+			run( ds.BlockSync.sync( buffer.doc.getValue() ) );
+			run( ds.BlockSync.tidy( buffer.doc.getValue() ) );
+		}
+
+		// Saves every changed file in this pane.
+		async save() {
+			const paths = [ ...this.buffers.keys() ].filter( ( path ) => this.buffers.get( path ).dirty );
+
+			for ( const path of paths ) {
+				await this.saveFile( path );
+			}
+		}
+
+		// Saves one file (when it has changes). Returns false if saving failed.
+		async saveFile( path = this.path ) {
+			const buffer = this.buffers.get( path );
+
+			if ( ! buffer || ! buffer.dirty ) {
+				return true;
+			}
+
+			this.tidyBlocks( path );
 			this.setStatus( 'Saving...' );
 
 			try {
-				const result = await ds.Api.writeFile( this.path, this.value(), this.mtime );
-				this.mtime = result.mtime;
-				this.setDirty( false );
+				const result = await ds.Api.writeFile( path, this.valueOf( path ), buffer.mtime );
+
+				buffer.mtime = result.mtime;
+				buffer.dirty = false;
+				this.showDirty();
 				this.reportCompile( result.compile, 'Saved' );
 				window.setTimeout( () => {
 					if ( this.statusEl.textContent === 'Saved' ) {
 						this.setStatus( '' );
 					}
 				}, 1500 );
-				this.onSaved( this.path, result.compile );
+				this.onSaved( path, result.compile );
+				return true;
 			} catch ( error ) {
 				this.setStatus( error.message || 'Save failed.', true );
+				return false;
 			}
 		}
 
@@ -220,26 +360,48 @@
 			}
 		}
 
-		// Claude may change files on disk. When the window gets focus, look for that.
+		// Claude may change files on disk. Bring unchanged buffers up to date.
 		async checkDisk() {
-			if ( ! this.path ) {
-				return false;
-			}
+			const results = await Promise.all( [ ...this.buffers.keys() ].map( ( path ) => this.checkFile( path ) ) );
+			return results.some( Boolean );
+		}
+
+		async checkFile( path ) {
+			const buffer = this.buffers.get( path );
 
 			try {
-				const file = await ds.Api.readFile( this.path );
+				const file = await ds.Api.readFile( path );
 
-				if ( file.mtime === this.mtime ) {
+				if ( file.mtime === buffer.mtime ) {
 					return false;
 				}
 
-				if ( this.dirty ) {
-					this.setStatus( 'File changed on disk. Saving will be refused until you reload.', true );
+				if ( buffer.dirty ) {
+					if ( path === this.path ) {
+						this.setStatus( 'File changed on disk. Saving will be refused until you reload.', true );
+					}
+
 					return false;
 				}
 
-				this.mount( this.path, file );
-				this.setStatus( 'Reloaded from disk' );
+				buffer.mtime = file.mtime;
+
+				if ( buffer.doc ) {
+					this.loading = buffer.doc === ( this.cm && this.cm.getDoc() );
+					buffer.doc.setValue( file.content );
+					this.loading = false;
+				} else {
+					buffer.text = file.content;
+
+					if ( path === this.path && this.textarea ) {
+						this.textarea.value = file.content;
+					}
+				}
+
+				if ( path === this.path ) {
+					this.setStatus( 'Reloaded from disk' );
+				}
+
 				return true;
 			} catch ( error ) {
 				return false;
@@ -247,8 +409,18 @@
 		}
 
 		setDirty( dirty ) {
-			this.dirty = dirty;
-			this.nameEl.classList.toggle( 'is-dirty', dirty );
+			const buffer = this.buffers.get( this.path );
+
+			if ( buffer ) {
+				buffer.dirty = dirty;
+			}
+
+			this.showDirty();
+		}
+
+		showDirty() {
+			this.nameEl.classList.toggle( 'is-dirty', this.dirty );
+			EditorPane.onChanges( EditorPane.hasChanges() );
 		}
 
 		setStatus( message, isError = false ) {

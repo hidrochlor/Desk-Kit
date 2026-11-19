@@ -53,6 +53,26 @@ class Desk_Studio_Build_Api {
 
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
+			'/components/rename',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'rename_component' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+				'args'                => array(
+					'from' => array(
+						'required' => true,
+						'type'     => 'string',
+					),
+					'to'   => array(
+						'required' => true,
+						'type'     => 'string',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
 			'/templates',
 			array(
 				array(
@@ -232,6 +252,21 @@ class Desk_Studio_Build_Api {
 			'name'    => $name,
 			'files'   => $this->components->paths( $name ),
 			'compile' => $this->compile_report( $compiled ),
+		);
+	}
+
+	public function rename_component( WP_REST_Request $request ) {
+		$to     = (string) $request['to'];
+		$result = $this->components->rename( (string) $request['from'], $to );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return array(
+			'name'    => $to,
+			'files'   => $this->components->paths( $to ),
+			'compile' => $this->compile_report( $this->compiler->compile() ),
 		);
 	}
 

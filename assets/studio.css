@@ -428,6 +428,73 @@ html.wp-toolbar {
 	cursor: no-drop;
 }
 
+.ds-node__tools {
+	display: flex;
+	gap: 2px;
+	margin-left: auto;
+}
+
+.ds-node__btn {
+	display: grid;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+	place-items: center;
+}
+
+.ds-node__btn:hover:not( :disabled ) {
+	background: var(--raised);
+	color: #fff;
+}
+
+.ds-node__btn:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+.ds-node__btn svg {
+	width: 14px;
+	height: 14px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.ds-node__rename {
+	flex: 1;
+	min-width: 0;
+	height: 20px;
+	padding: 0 4px;
+	border: 1px solid var(--accent);
+	border-radius: 4px;
+	background: var(--bg);
+	color: var(--text);
+	font: 12px ui-monospace, Consolas, monospace;
+}
+
+/* Unsaved changes somewhere: a dot on the save icon. */
+#ds-save-all {
+	position: relative;
+}
+
+#ds-save-all.has-changes::after {
+	content: '';
+	position: absolute;
+	top: 3px;
+	right: 3px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--accent);
+}
+
 #ds-structure:focus-visible {
 	outline: 1px solid var(--accent);
 	outline-offset: -1px;

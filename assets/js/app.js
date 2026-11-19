@@ -28,19 +28,26 @@
 					this.picker.mark( hit.cls, hit.index );
 					this.selectNode( hit, false );
 				},
-				loadPart: async ( slug ) => ( await ds.Api.readFile( THEME + 'parts/' + slug + '.html' ) ).content,
+				loadPart: ( slug ) => this.textOf( THEME + 'parts/' + slug + '.html' ),
 				onMove: ( source, target, position ) => this.actions.move( source, target, position ),
 				canMove: ( source, target, position ) => this.actions.moveProblem( source, target, position ),
 				onDelete: ( entry ) => this.actions.remove( entry ),
+				onRename: ( entry, value ) => this.actions.rename( entry, value ),
 			} );
 
-			// Insert, move and delete whole blocks in the HTML pane.
+			// Insert, move, rename and delete whole blocks. Each saves the file it changed.
 			this.actions = new ds.BlockActions( {
 				editors: this.editors,
 				structure: this.structure,
-				openFile: ( file ) => this.openSource( file ),
-				onDone: ( file, line ) => this.afterEdit( file, line ),
-				onMessage: ( message ) => this.editors.pane( 'html' ).setStatus( message, true ),
+				app: {
+					openFile: ( file ) => this.openSource( file ),
+					onDone: ( file, line ) => this.afterEdit( file, line ),
+					onMessage: ( message ) => this.editors.pane( 'html' ).setStatus( message, true ),
+					partNames: () => new Set( this.parts.items.map( ( part ) => part.name ) ),
+					createPart: ( name ) => this.createPart( name ),
+					renamePart: ( from, to ) => this.renamePart( from, to ),
+					styles: ( file ) => this.stylesFor( file ),
+				},
 			} );
 
 			// Click-to-select on the canvas: the same as clicking that element's Structure row.
@@ -181,23 +188,93 @@
 			return html.path === part.files.html || this.openPart( part, undefined, false );
 		}
 
-		// After an insert, move or delete: redraw Structure from the HTML pane and select the result.
-		afterEdit( file, line ) {
-			const text = this.editors.pane( 'html' ).value();
+		// A file's text: the HTML pane's buffer when it has one (unsaved changes included), else disk.
+		async textOf( path ) {
+			const html = this.editors.pane( 'html' );
 
+			if ( html.buffers.has( path ) ) {
+				return html.valueOf( path );
+			}
+
+			return ( await ds.Api.readFile( path ) ).content;
+		}
+
+		// The Styles pane showing this part's SCSS, or null (templates have no styles).
+		async stylesFor( file ) {
+			const part = file ? this.parts.find( file ) : null;
+			const pane = this.editors.pane( 'scss' );
+
+			if ( ! part || ! part.files.scss || ! ( await pane.open( part.files.scss ) ) ) {
+				return null;
+			}
+
+			return pane;
+		}
+
+		// A new section: its own part (three files) made by the server.
+		async createPart( name ) {
+			await ds.Api.createComponent( name );
+			await this.parts.load();
+		}
+
+		// Renames a part on disk (files, classes, slug in templates). Its open files are saved first,
+		// so nothing is lost, then dropped from the panes and opened again under the new name.
+		async renamePart( from, to ) {
+			const part = this.parts.find( from );
+			const paths = part ? Object.values( part.files ).filter( Boolean ) : [];
+
+			if ( this.page ) {
+				paths.push( this.page.file );
+			}
+
+			for ( const pane of ds.EditorPane.all ) {
+				for ( const path of paths ) {
+					if ( pane.buffers.has( path ) && ! ( await pane.saveFile( path ) ) ) {
+						throw new Error( 'Save ' + path.split( '/' ).pop() + ' first.' );
+					}
+				}
+			}
+
+			await ds.Api.renameComponent( from, to );
+
+			if ( part ) {
+				Object.values( part.files ).filter( Boolean ).forEach( ( path ) => ds.EditorPane.forgetAll( path ) );
+			}
+
+			if ( this.source && this.source.kind === 'part' && this.source.name === from ) {
+				this.source = null;
+			}
+
+			await this.parts.load();
+			await ds.EditorPane.checkAll();
+			this.structure.partCache.delete( from );
+			await this.reloadPage();
+			this.watcher.mute();
+			this.canvas.reload();
+		}
+
+		// After an insert, move, rename or delete: redraw Structure and select the result.
+		async afterEdit( file, line ) {
 			if ( file === '' ) {
 				window.clearTimeout( this.structure.timer );
-				this.structure.setTemplate( text, this.page.title );
+				this.structure.setTemplate( await this.textOf( this.page.file ), this.page.title );
 			} else {
-				this.structure.updatePart( file, text );
+				const part = this.parts.find( file );
+
+				if ( part ) {
+					this.structure.updatePart( file, await this.textOf( part.files.html ) );
+				}
 			}
+
+			await this.structure.loadParts( this.structure.nodes );
 
 			const hit = this.structure.selectAt( file, line );
 
-			this.picker.clear();
-
 			if ( hit ) {
+				this.picker.mark( hit.cls, hit.index, false );
 				this.selectNode( hit );
+			} else {
+				this.picker.clear();
 			}
 		}
 
@@ -350,18 +427,15 @@
 			}
 		}
 
-		// The template may have changed on disk (Claude edited it): read it again for the Structure panel.
+		// The template may have changed on disk (Claude edited it): read it again for the Structure
+		// panel. An open buffer of it (with any unsaved changes) wins over the disk.
 		async reloadPage() {
-			const html = this.editors.pane( 'html' );
-
-			if ( ! this.page || ( html.dirty && this.source && this.source.kind === 'template' ) ) {
+			if ( ! this.page ) {
 				return;
 			}
 
 			try {
-				const file = await ds.Api.readFile( this.page.file );
-
-				this.structure.setTemplate( file.content, this.page.title );
+				this.structure.setTemplate( await this.textOf( this.page.file ), this.page.title );
 				this.structure.forgetParts();
 			} catch ( error ) {
 				// Keep what is shown.
@@ -403,7 +477,13 @@
 			} );
 
 			root.querySelector( '#ds-reload' ).addEventListener( 'click', () => this.canvas.reload() );
-			root.querySelector( '#ds-save-all' ).addEventListener( 'click', () => ds.EditorPane.saveAll() );
+			const saveAll = root.querySelector( '#ds-save-all' );
+
+			saveAll.addEventListener( 'click', () => ds.EditorPane.saveAll() );
+			ds.EditorPane.onChanges = ( any ) => {
+				saveAll.classList.toggle( 'has-changes', any );
+				saveAll.title = any ? 'Save all changed files (Ctrl+S)' : 'Save all (Ctrl+S)';
+			};
 			new ds.BlockInserter( root.querySelector( '#ds-inserts' ), this.editors, this.actions );
 
 			// Settings modal (Design: colors and fonts).
