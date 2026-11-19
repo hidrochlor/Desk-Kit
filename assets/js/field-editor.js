@@ -128,7 +128,6 @@
 			const key = el( 'span', 'ds-fieldcard__key', field.key );
 			const star = el( 'button', 'ds-fieldcard__star' + ( field.required ? ' is-on' : '' ), '*' );
 			const tabs = el( 'div', 'ds-fieldcard__tabs' );
-			const toggle = el( 'button', 'ds-iconbtn ds-fieldcard__toggle', field.open ? '▴' : '▾' );
 			const remove = el( 'button', 'ds-iconbtn ds-fieldcard__remove', '×' );
 
 			mark.title = FieldEditor.label( field.type );
@@ -169,9 +168,13 @@
 				tabs.append( tab );
 			} );
 
-			toggle.type = 'button';
-			toggle.title = field.open ? 'Close' : 'Open';
-			toggle.addEventListener( 'click', () => {
+			// A click on the head (not on its name box or buttons) opens or closes the card.
+			head.title = field.open ? 'Click to close' : 'Click to open';
+			head.addEventListener( 'click', ( event ) => {
+				if ( event.target.closest( 'input, button' ) ) {
+					return;
+				}
+
 				field.open = ! field.open;
 				this.rerender( field );
 			} );
@@ -188,7 +191,7 @@
 				}
 			} );
 
-			head.append( mark, name, key, star, tabs, toggle, remove );
+			head.append( mark, name, key, star, tabs, remove );
 			card.append( head );
 
 			if ( field.open ) {
@@ -202,25 +205,19 @@
 			const body = el( 'div', 'ds-fieldcard__body' );
 
 			if ( field.tab === 'general' ) {
-				const type = el( 'select' );
-
-				FieldEditor.TYPES.forEach( ( [ id, label ] ) => {
-					const option = el( 'option', '', label );
-
-					option.value = id;
-					option.selected = id === field.type;
-					type.append( option );
-				} );
-
-				type.addEventListener( 'change', () => {
-					field.type = type.value;
-					field.default = field.type === 'toggle' ? false : field.type === 'number' ? 0 : '';
-					this.onChange();
-					this.rerender( field );
+				const type = new ds.Dropdown( {
+					options: FieldEditor.TYPES.map( ( [ id, label, mark ] ) => ( { value: id, label, icon: '<span class="ds-dd__mark">' + mark + '</span>' } ) ),
+					value: field.type,
+					onChange: ( value ) => {
+						field.type = value;
+						field.default = value === 'toggle' ? false : value === 'number' ? 0 : '';
+						this.onChange();
+						this.rerender( field );
+					},
 				} );
 
 				body.append(
-					row( 'Type', 'What kind of value editors enter.', type ),
+					row( 'Type', 'What kind of value editors enter.', type.el ),
 					row( 'Help text', 'Shown to editors next to the field.', this.text( field, 'help', 'Add help text…' ) ),
 					row( 'Default value', 'Value for newly created items.', this.defaultInput( field ) ),
 					el( 'p', 'ds-note ds-fieldcard__hint', 'Use it in Gutenberg: select a heading, paragraph, image or button, open Attributes in the block settings, and connect it to "' + ( field.label || field.key ) + '".' )
@@ -297,20 +294,14 @@
 			}
 
 			if ( field.type === 'select' ) {
-				const select = el( 'select' );
-
-				[ '', ...( field.choices || [] ) ].forEach( ( choice ) => {
-					const option = el( 'option', '', choice || 'No default' );
-
-					option.value = choice;
-					option.selected = choice === field.default;
-					select.append( option );
-				} );
-				select.addEventListener( 'change', () => {
-					field.default = select.value;
-					this.onChange();
-				} );
-				return select;
+				return new ds.Dropdown( {
+					options: [ '', ...( field.choices || [] ) ].map( ( choice ) => [ choice, choice || 'No default' ] ),
+					value: field.default || '',
+					onChange: ( value ) => {
+						field.default = value;
+						this.onChange();
+					},
+				} ).el;
 			}
 
 			if ( field.type === 'number' ) {

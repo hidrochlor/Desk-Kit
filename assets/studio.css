@@ -1843,11 +1843,6 @@ li.CodeMirror-hint-active {
 	text-transform: uppercase;
 }
 
-.ds-hub__picker {
-	width: calc( 100% - 12px );
-	margin: 0 6px 4px;
-}
-
 .ds-hub__field {
 	display: flex;
 	gap: 8px;
@@ -1976,12 +1971,17 @@ li.CodeMirror-hint-active {
 	font-size: 11px;
 }
 
+.ds-hub__picker {
+	width: calc( 100% - 12px );
+	margin: 0 6px 4px;
+}
+
 .ds-hub__main input[type='text'],
 .ds-hub__main input[type='number'],
 .ds-hub__main input[type='date'],
-.ds-hub__main select,
-.ds-hub__main textarea,
-.ds-hub__picker {
+.ds-hub__main input[type='url'],
+.ds-hub__main input[type='email'],
+.ds-hub__main textarea {
 	width: 100%;
 	min-height: 28px;
 	padding: 4px 8px;
@@ -1994,7 +1994,6 @@ li.CodeMirror-hint-active {
 }
 
 .ds-hub__main input:focus,
-.ds-hub__main select:focus,
 .ds-hub__main textarea:focus {
 	border-color: var(--accent);
 	outline: none;
@@ -2089,20 +2088,317 @@ li.CodeMirror-hint-active {
 }
 
 .ds-fieldcard__star {
-	width: 22px;
-	height: 22px;
+	display: grid;
+	place-items: center;
+	width: 30px;
+	height: 30px;
 	padding: 0;
-	border: 0;
-	border-radius: 5px;
+	border: 1px solid transparent;
+	border-radius: 6px;
 	background: transparent;
 	color: var(--muted);
-	font-size: 16px;
+	font-size: 26px;
+	font-weight: 700;
 	line-height: 1;
 	cursor: pointer;
 }
 
+.ds-fieldcard__star:hover {
+	border-color: var(--line);
+	color: var(--text);
+}
+
 .ds-fieldcard__star.is-on {
 	color: var(--danger);
+}
+
+.ds-fieldcard__head {
+	cursor: pointer;
+}
+
+.ds-fieldcard__head:hover {
+	background: rgba( 255, 255, 255, 0.02 );
+}
+
+/* Studio's dropdown (instead of <select>) */
+
+.ds-dd {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	min-height: 28px;
+	padding: 4px 8px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--bg);
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.ds-dd:hover {
+	border-color: #3d3d46;
+}
+
+.ds-dd:focus-visible,
+.ds-dd.is-open {
+	border-color: var(--accent);
+	outline: none;
+}
+
+.ds-dd > .ds-icon {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	color: var(--muted);
+}
+
+.ds-dd__label {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ds-dd__menu {
+	position: fixed;
+	z-index: 100;
+	padding: 4px;
+	overflow: auto;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+	box-shadow: 0 10px 28px rgba( 0, 0, 0, 0.5 );
+}
+
+.ds-dd__option {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 6px 10px;
+	border-radius: 5px;
+	color: var(--text);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.ds-dd__option.is-active {
+	background: var(--raised);
+	color: #fff;
+}
+
+.ds-dd__option.is-selected {
+	background: var(--accent-soft);
+	color: #fff;
+}
+
+.ds-dd__mark {
+	display: inline-grid;
+	place-items: center;
+	width: 16px;
+	color: var(--muted);
+	font-weight: 600;
+}
+
+.ds-dd .dashicons,
+.ds-dd__option .dashicons {
+	width: 16px;
+	height: 16px;
+	color: var(--muted);
+	font-size: 16px;
+}
+
+/* Content: types list, items table and the item panel */
+
+.ds-hub__type {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
+.ds-hub__type .dashicons {
+	width: 16px;
+	height: 16px;
+	color: var(--muted);
+	font-size: 16px;
+}
+
+.ds-hub__head--wide {
+	max-width: 1300px;
+}
+
+.ds-hub__split {
+	display: grid;
+	grid-template-columns: minmax( 0, 1fr );
+	gap: 16px;
+	align-items: start;
+	max-width: 900px;
+	margin: 0 auto;
+}
+
+.ds-hub__split.has-editor {
+	grid-template-columns: minmax( 0, 1fr ) minmax( 340px, 420px );
+	max-width: 1300px;
+}
+
+.ds-hub__split .ds-hub__card {
+	max-width: none;
+	margin: 0;
+}
+
+.ds-hub__list {
+	padding: 4px 8px 8px;
+}
+
+.ds-hub__none {
+	margin: 0;
+	padding: 24px 8px;
+	color: var(--muted);
+	text-align: center;
+}
+
+.ds-hub__row {
+	cursor: pointer;
+}
+
+.ds-hub__row:hover td {
+	background: rgba( 255, 255, 255, 0.025 );
+}
+
+.ds-hub__row.is-active td {
+	background: var(--accent-soft);
+}
+
+.ds-hub__itemtitle {
+	color: #fff;
+}
+
+.ds-hub__row .ds-pill {
+	margin-left: 8px;
+}
+
+.ds-hub__actions .ds-card__action {
+	display: inline-grid;
+	margin-left: 2px;
+	background: transparent;
+}
+
+.ds-hub__actions .ds-card__action:hover {
+	background: var(--raised);
+}
+
+.ds-hub__cardfoot {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	justify-content: flex-end;
+	padding-top: 12px;
+	border-top: 1px solid var(--line);
+}
+
+.ds-hub__cardfoot .ds-hub__status {
+	margin-left: auto;
+}
+
+.ds-itemed {
+	position: sticky;
+	top: 0;
+	display: flex;
+	flex-direction: column;
+	max-height: calc( 100vh - 120px );
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+}
+
+.ds-itemed > .ds-note {
+	padding: 16px;
+}
+
+.ds-itemed__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 10px 12px 10px 16px;
+	border-bottom: 1px solid var(--line);
+}
+
+.ds-itemed__title {
+	overflow: hidden;
+	color: #fff;
+	font-size: 13px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ds-itemed__body {
+	flex: 1;
+	padding: 4px 16px 12px;
+	overflow: auto;
+}
+
+.ds-itemed__body .ds-fieldrow {
+	grid-template-columns: minmax( 0, 1fr );
+	gap: 6px;
+}
+
+.ds-itemed__body .ds-fieldrow:first-child {
+	border-top: 0;
+}
+
+.ds-itemed__links {
+	display: flex;
+	gap: 14px;
+	padding-top: 12px;
+	border-top: 1px solid var(--line);
+}
+
+.ds-itemed__links a {
+	color: #cbbcff;
+	text-decoration: none;
+}
+
+.ds-itemed__foot {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	justify-content: flex-end;
+	padding: 10px 16px;
+	border-top: 1px solid var(--line);
+}
+
+.ds-itemed__foot .ds-hub__status {
+	margin-right: auto;
+}
+
+.ds-itemed__image {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	align-items: center;
+}
+
+.ds-itemed__preview {
+	width: 100%;
+}
+
+.ds-itemed__preview[hidden],
+.ds-itemed__image .ds-btn[hidden] {
+	display: none;
+}
+
+.ds-itemed__preview img {
+	display: block;
+	max-width: 100%;
+	max-height: 160px;
+	border-radius: 6px;
 }
 
 .ds-fieldcard__tabs {

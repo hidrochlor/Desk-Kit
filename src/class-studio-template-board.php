@@ -143,7 +143,7 @@ class Desk_Studio_Template_Board {
 			$list[] = array(
 				'slug'        => $def['slug'],
 				'plural'      => $def['plural'] ?? ucfirst( $def['slug'] ),
-				'has_archive' => (bool) ( $def['has_archive'] ?? true ),
+				'has_archive' => (bool) ( $def['has_archive'] ?? false ),
 			);
 		}
 

@@ -87,7 +87,7 @@ class Desk_Studio_Content_Types {
 			'plural'      => (string) ( $type['plural'] ?? $type['slug'] ),
 			'icon'        => (string) ( $type['icon'] ?? 'dashicons-admin-post' ),
 			'supports'    => array_values( array_diff( (array) ( $type['supports'] ?? array( 'title', 'editor' ) ), array( 'custom-fields' ) ) ),
-			'has_archive' => (bool) ( $type['has_archive'] ?? true ),
+			'has_archive' => (bool) ( $type['has_archive'] ?? false ),
 			'fields'      => $fields && isset( $fields['fields'] ) ? array_values( (array) $fields['fields'] ) : array(),
 		);
 	}
@@ -121,7 +121,7 @@ class Desk_Studio_Content_Types {
 
 		$supports = array_values( array_intersect( self::SUPPORTS, (array) ( $input['supports'] ?? array( 'title', 'editor' ) ) ) );
 		$icon     = preg_match( '/^dashicons-[a-z0-9-]+$/', (string) ( $input['icon'] ?? '' ) ) ? (string) $input['icon'] : 'dashicons-admin-post';
-		$archive  = ! empty( $input['has_archive'] );
+		$archive  = ! empty( $input['has_archive'] ); // off unless asked for
 
 		$result = $this->write(
 			$this->file( 'post-types', $slug ),
@@ -290,6 +290,131 @@ class Desk_Studio_Content_Types {
 		}
 
 		return sanitize_text_field( (string) $value );
+	}
+
+	// ---- Items: the posts of a type, filled in from the hub (title, status, field values) ----
+
+	const STATUSES = array( 'draft', 'publish', 'pending', 'private' );
+
+	/** A post of one of the hub's types, or null (other posts are never touched from here). */
+	private function own_post( $id ) {
+		$post = get_post( (int) $id );
+
+		return $post && 'trash' !== $post->post_status && $this->get( $post->post_type ) ? $post : null;
+	}
+
+	/** @return array|WP_Error { id, type, title, status, edit, view, meta: { key: value } } */
+	public function item( $id ) {
+		$post = $this->own_post( $id );
+
+		if ( ! $post ) {
+			return new WP_Error( 'desk_studio_item', 'This item does not exist.', array( 'status' => 404 ) );
+		}
+
+		$meta = array();
+
+		foreach ( $this->get( $post->post_type )['fields'] as $field ) {
+			$value = metadata_exists( 'post', $post->ID, $field['key'] ) ? get_post_meta( $post->ID, $field['key'], true ) : ( $field['default'] ?? '' );
+
+			// The database keeps everything as text: numbers and toggles come back as their type.
+			if ( 'number' === $field['type'] ) {
+				$value = is_numeric( $value ) ? (float) $value : 0;
+			} elseif ( 'toggle' === $field['type'] ) {
+				$value = (bool) $value && 'false' !== $value;
+			}
+
+			$meta[ $field['key'] ] = $value;
+		}
+
+		return array(
+			'id'     => $post->ID,
+			'type'   => $post->post_type,
+			'title'  => $post->post_title,
+			'status' => $post->post_status,
+			'edit'   => (string) get_edit_post_link( $post->ID, 'raw' ),
+			'view'   => (string) get_permalink( $post ),
+			'meta'   => $meta,
+		);
+	}
+
+	/**
+	 * Creates (no id) or updates an item: title, status, and the type's field values. Values are
+	 * cleaned by the Runtime plugin's rules for each field type (sanitize_meta).
+	 *
+	 * @return array|WP_Error The saved item.
+	 */
+	public function save_item( array $input ) {
+		$id   = (int) ( $input['id'] ?? 0 );
+		$slug = (string) ( $input['type'] ?? '' );
+
+		if ( $id ) {
+			$post = $this->own_post( $id );
+
+			if ( ! $post ) {
+				return new WP_Error( 'desk_studio_item', 'This item does not exist.', array( 'status' => 404 ) );
+			}
+
+			$slug = $post->post_type;
+		} elseif ( ! $this->get( $slug ) || ! post_type_exists( $slug ) ) {
+			return new WP_Error( 'desk_studio_item', 'Unknown content type.', array( 'status' => 400 ) );
+		}
+
+		$status = in_array( $input['status'] ?? '', self::STATUSES, true ) ? $input['status'] : 'draft';
+		$data   = array(
+			'post_type'   => $slug,
+			'post_title'  => sanitize_text_field( (string) ( $input['title'] ?? '' ) ),
+			'post_status' => $status,
+		);
+
+		if ( $id ) {
+			$data['ID'] = $id;
+			$result     = wp_update_post( wp_slash( $data ), true );
+		} else {
+			$result = wp_insert_post( wp_slash( $data ), true );
+		}
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$meta = (array) ( $input['meta'] ?? array() );
+
+		foreach ( $this->get( $slug )['fields'] as $field ) {
+			if ( array_key_exists( $field['key'], $meta ) ) {
+				update_post_meta( (int) $result, $field['key'], wp_slash( $meta[ $field['key'] ] ) );
+			}
+		}
+
+		return $this->item( (int) $result );
+	}
+
+	/** A draft copy: title + " (copy)", same field values. */
+	public function duplicate_item( $id ) {
+		$item = $this->item( $id );
+
+		if ( is_wp_error( $item ) ) {
+			return $item;
+		}
+
+		return $this->save_item(
+			array(
+				'type'   => $item['type'],
+				'title'  => $item['title'] . ' (copy)',
+				'status' => 'draft',
+				'meta'   => $item['meta'],
+			)
+		);
+	}
+
+	/** Moves an item to the WordPress bin (it can be restored there). */
+	public function delete_item( $id ) {
+		$post = $this->own_post( $id );
+
+		if ( ! $post ) {
+			return new WP_Error( 'desk_studio_item', 'This item does not exist.', array( 'status' => 404 ) );
+		}
+
+		return wp_trash_post( $post->ID ) ? array( 'deleted' => $post->ID ) : new WP_Error( 'desk_studio_item', 'Could not delete the item.', array( 'status' => 500 ) );
 	}
 
 	/**

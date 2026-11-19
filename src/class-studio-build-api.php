@@ -154,7 +154,7 @@ class Desk_Studio_Build_Api {
 
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
-			'/content-types/(?P<action>delete|fields|items)',
+			'/content-types/(?P<action>delete|fields|items|item|item-save|item-duplicate|item-delete)',
 			array(
 				'methods'             => array( 'GET', 'POST' ),
 				'callback'            => array( $this, 'content_type_action' ),
@@ -332,6 +332,18 @@ class Desk_Studio_Build_Api {
 
 			case 'fields':
 				return $this->content_types()->save_fields( $slug, (array) $request['fields'] );
+
+			case 'item':
+				return $this->content_types()->item( (int) $request['id'] );
+
+			case 'item-save':
+				return $this->content_types()->save_item( (array) $request->get_json_params() );
+
+			case 'item-duplicate':
+				return $this->content_types()->duplicate_item( (int) $request['id'] );
+
+			case 'item-delete':
+				return $this->content_types()->delete_item( (int) $request['id'] );
 
 			default:
 				return $this->content_types()->items( $slug );

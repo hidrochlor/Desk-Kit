@@ -295,9 +295,15 @@
 
 			box.type = 'button';
 			box.className = 'ds-card is-missing';
-			box.title = 'Create ' + card.file;
+			box.title = 'Double-click to create ' + card.file;
 			box.append( this.face( 'plus', 'Create ' + card.label.toLowerCase(), card.file ) );
-			box.addEventListener( 'click', async () => {
+
+			// Double-click (or Enter) creates; a single click does nothing, so a stray click makes no file.
+			const create = async () => {
+				if ( box.disabled ) {
+					return;
+				}
+
 				box.disabled = true;
 
 				try {
@@ -307,6 +313,14 @@
 				} catch ( error ) {
 					box.disabled = false;
 					window.alert( error.message || 'Could not create the template.' );
+				}
+			};
+
+			box.addEventListener( 'dblclick', create );
+			box.addEventListener( 'keydown', ( event ) => {
+				if ( event.key === 'Enter' ) {
+					event.preventDefault();
+					create();
 				}
 			} );
 			return box;

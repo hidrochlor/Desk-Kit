@@ -4,12 +4,13 @@
 	const el = ( ...args ) => ds.FieldEditor.el( ...args );
 	const row = ( ...args ) => ds.FieldEditor.row( ...args );
 
-	// The Content hub (full-screen view): design the site's content types (post types) and their
-	// fields. Saved into the Runtime plugin's schema files, so they deploy.
-	// - Content tab: the types on the left (+ for a new one); on the right the selected type's
-	//   settings and its items as written in WordPress (edit links open Gutenberg).
+	// The Content hub (full-screen view): the site's content types (post types), their fields,
+	// and their items. Types and fields are saved into the Runtime plugin's schema files (they
+	// deploy); items are posts in this WordPress.
+	// - Content tab: types on the left (+ makes one). Right: the selected type's items in a table
+	//   (+ New item, edit, duplicate, delete); editing opens a panel with the title, status and all
+	//   of the type's fields. "Settings" shows the type's own settings instead.
 	// - Fields tab: pick a type, its fields on the left (+ adds one), the field cards on the right.
-	// Posts themselves are written in Gutenberg, not here.
 	class ContentHub {
 		static ICONS = [
 			[ 'dashicons-admin-post', 'Pin' ],
@@ -18,6 +19,7 @@
 			[ 'dashicons-food', 'Food' ],
 			[ 'dashicons-groups', 'People' ],
 			[ 'dashicons-businessperson', 'Person' ],
+			[ 'dashicons-car', 'Car' ],
 			[ 'dashicons-calendar-alt', 'Calendar' ],
 			[ 'dashicons-star-filled', 'Star' ],
 			[ 'dashicons-testimonial', 'Quote' ],
@@ -38,6 +40,12 @@
 			[ 'page-attributes', 'Order' ],
 		];
 
+		static ACTION_ICONS = {
+			edit: '<path d="M4 20h4l10-10-4-4L4 16v4z"/><path d="M13 7l4 4"/>',
+			copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+			trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+		};
+
 		// onChanged(): types or templates changed (the Templates canvas reloads).
 		constructor( nav, main, { onChanged } ) {
 			this.nav = nav;
@@ -45,9 +53,13 @@
 			this.onChanged = onChanged;
 			this.types = [];
 			this.tab = 'content';
-			this.current = null; // slug
-			this.dirty = false; // unsaved field changes
+			this.current = null; // slug of the selected type
+			this.dirty = false; // unsaved field changes (Fields tab)
 			this.fields = null; // FieldEditor of the open type
+			this.showSettings = false;
+			this.editing = null; // the item open in the panel: its id, or 'new'
+			this.editor = null; // ItemEditor
+			this.items = [];
 		}
 
 		find( slug ) {
@@ -65,15 +77,23 @@
 			if ( ! this.find( this.current ) ) {
 				this.current = this.types.length ? this.types[ 0 ].slug : null;
 				this.dirty = false;
+				this.editing = null;
 			}
 
 			this.render();
 		}
 
-		// Leaving unsaved field changes asks first.
+		// Leaving unsaved changes (fields, or the open item) asks first.
 		leave() {
-			if ( ! this.dirty || window.confirm( 'Discard the unsaved field changes?' ) ) {
+			const unsaved = this.dirty || ( this.editor && this.editor.dirty );
+
+			if ( ! unsaved || window.confirm( 'Discard the unsaved changes?' ) ) {
 				this.dirty = false;
+
+				if ( this.editor ) {
+					this.editor.dirty = false;
+				}
+
 				return true;
 			}
 
@@ -83,6 +103,8 @@
 		select( slug ) {
 			if ( slug !== this.current && this.leave() ) {
 				this.current = slug;
+				this.showSettings = false;
+				this.editing = null;
 				this.render();
 			}
 		}
@@ -90,6 +112,7 @@
 		setTab( tab ) {
 			if ( tab !== this.tab && this.leave() ) {
 				this.tab = tab;
+				this.editing = null;
 				this.render();
 			}
 		}
@@ -107,7 +130,7 @@
 		// ---- Left side ----
 
 		renderNav() {
-			const tabs = el( 'div', 'ds-seg ds-hub__tabs' );
+			const tabs = el( 'div', 'ds-hub__tabs' );
 
 			[ [ 'content', 'Content' ], [ 'fields', 'Fields' ] ].forEach( ( [ id, label ] ) => {
 				const button = el( 'button', 'ds-hub__tab' + ( this.tab === id ? ' is-active' : '' ), label );
@@ -127,7 +150,7 @@
 					label: 'Name (plural)',
 					placeholder: 'Locations',
 					submit: 'Create',
-					hint: ( name ) => 'Address /' + ContentHub.slugOf( name ) + '/. Makes its single and archive templates.',
+					hint: ( name ) => 'Address /' + ContentHub.slugOf( name ) + '/. Makes its single template; switch on an archive in Settings.',
 					create: ( name ) => this.createType( name ),
 				} );
 
@@ -138,28 +161,26 @@
 				}
 
 				this.types.forEach( ( type ) => {
-					const item = el( 'button', 'ds-item' + ( type.slug === this.current ? ' is-active' : '' ), type.plural );
+					const item = el( 'button', 'ds-item ds-hub__type' + ( type.slug === this.current ? ' is-active' : '' ) );
 
 					item.type = 'button';
+					item.append( el( 'span', 'dashicons ' + type.icon ), document.createTextNode( type.plural ) );
 					item.addEventListener( 'click', () => this.select( type.slug ) );
 					parts.push( item );
 				} );
 			} else {
 				if ( this.types.length ) {
-					const picker = el( 'select', 'ds-hub__picker' );
-
-					this.types.forEach( ( type ) => {
-						const option = el( 'option', '', type.plural );
-
-						option.value = type.slug;
-						option.selected = type.slug === this.current;
-						picker.append( option );
+					const picker = new ds.Dropdown( {
+						className: 'ds-hub__picker',
+						options: this.types.map( ( type ) => ( { value: type.slug, label: type.plural, icon: '<span class="dashicons ' + type.icon + '"></span>' } ) ),
+						value: this.current,
+						onChange: ( value ) => {
+							this.select( value );
+							picker.set( this.current );
+						},
 					} );
-					picker.addEventListener( 'change', () => {
-						this.select( picker.value );
-						picker.value = this.current;
-					} );
-					parts.push( picker );
+
+					parts.push( picker.el );
 				}
 
 				const head = this.navHead( 'Fields', 'Add a field' );
@@ -167,7 +188,7 @@
 				head.querySelector( 'button' ).addEventListener( 'click', () => this.fields && this.fields.add() );
 				head.querySelector( 'button' ).disabled = ! this.current;
 				parts.push( head );
-				parts.push( this.fieldList = el( 'div', 'ds-hub__fieldlist' ) );
+				parts.push( ( this.fieldList = el( 'div', 'ds-hub__fieldlist' ) ) );
 			}
 
 			this.nav.replaceChildren( ...parts );
@@ -229,13 +250,15 @@
 				slug: ContentHub.slugOf( plural ),
 				plural,
 				singular: ContentHub.singularOf( plural ),
-				has_archive: true,
+				has_archive: false,
 				supports: [ 'title', 'editor', 'thumbnail', 'excerpt' ],
 				icon: 'dashicons-admin-post',
 			} );
 
 			this.current = type.slug;
 			this.tab = 'content';
+			this.showSettings = false;
+			this.editing = null;
 			await this.load();
 			this.onChanged();
 		}
@@ -245,26 +268,193 @@
 		renderContent() {
 			const type = this.find( this.current );
 
+			this.editor = null;
+
 			if ( ! type ) {
 				this.main.replaceChildren(
-					el( 'div', 'ds-hub__empty', 'No content types yet. Press + on the left to make one, for example Locations, Team or Menu. Each gets its own templates on the Templates canvas, and fields you design in the Fields tab.' )
+					el( 'div', 'ds-hub__empty', 'No content types yet. Press + on the left to make one, for example Locations, Team or Menu. Then design its fields in the Fields tab and fill in its items here.' )
 				);
 				return;
 			}
 
-			const form = { ...type, supports: [ ...type.supports ] };
-			const head = el( 'header', 'ds-hub__head' );
+			const head = el( 'header', 'ds-hub__head ds-hub__head--wide' );
 			const title = el( 'div', 'ds-hub__title' );
-			const save = el( 'button', 'ds-btn ds-btn--primary', 'Save' );
-			const remove = el( 'button', 'ds-btn', 'Delete' );
-			const status = el( 'span', 'ds-hub__status' );
+			const settings = el( 'button', 'ds-btn' + ( this.showSettings ? ' is-active' : '' ), this.showSettings ? '← Items' : 'Settings' );
 
 			title.append( el( 'span', 'dashicons ' + type.icon ), el( 'span', '', type.plural ), el( 'span', 'ds-hub__slug', '/' + type.slug + '/' ) );
-			save.type = 'button';
-			remove.type = 'button';
-			head.append( title, status, remove, save );
+			settings.type = 'button';
+			settings.addEventListener( 'click', () => {
+				if ( this.leave() ) {
+					this.showSettings = ! this.showSettings;
+					this.editing = null;
+					this.renderContent();
+				}
+			} );
+			head.append( title, settings );
 
-			// Settings
+			if ( this.showSettings ) {
+				this.main.replaceChildren( head, this.settingsCard( type ) );
+				return;
+			}
+
+			const add = el( 'button', 'ds-btn ds-btn--primary', '+ New ' + type.singular.toLowerCase() );
+
+			add.type = 'button';
+			add.addEventListener( 'click', () => this.edit( type, 'new' ) );
+			head.append( add );
+
+			const split = el( 'div', 'ds-hub__split' + ( this.editing ? ' has-editor' : '' ) );
+			const list = el( 'section', 'ds-hub__card ds-hub__list', 'Loading…' );
+			const panel = el( 'aside', 'ds-itemed' );
+
+			split.append( list );
+
+			if ( this.editing ) {
+				split.append( panel );
+			}
+
+			this.main.replaceChildren( head, split );
+			this.loadItems( type, list );
+
+			if ( this.editing === 'new' ) {
+				this.openEditor( type, {}, panel );
+			} else if ( this.editing ) {
+				panel.append( el( 'p', 'ds-note', 'Loading…' ) );
+				ds.Api.contentItem( this.editing )
+					.then( ( item ) => this.openEditor( type, item, panel ) )
+					.catch( ( error ) => panel.replaceChildren( el( 'p', 'ds-note', error.message || 'Could not load the item.' ) ) );
+			}
+		}
+
+		edit( type, id ) {
+			if ( id === this.editing || ! this.leave() ) {
+				return;
+			}
+
+			this.editing = id;
+			this.renderContent();
+		}
+
+		openEditor( type, item, panel ) {
+			this.editor = new ds.ItemEditor( panel, type, item, {
+				onSaved: ( saved ) => {
+					this.editing = saved.id;
+					this.loadItems( type, this.main.querySelector( '.ds-hub__list' ) );
+				},
+				onClose: () => {
+					if ( this.leave() ) {
+						this.editing = null;
+						this.renderContent();
+					}
+				},
+			} );
+		}
+
+		async loadItems( type, list ) {
+			let data;
+
+			try {
+				data = await ds.Api.contentItems( type.slug );
+			} catch ( error ) {
+				list.textContent = error.message || 'Could not load the items.';
+				return;
+			}
+
+			if ( type.slug !== this.current || ! list.isConnected ) {
+				return;
+			}
+
+			this.items = data.items;
+
+			if ( ! data.items.length ) {
+				list.replaceChildren( el( 'p', 'ds-hub__none', 'No ' + type.plural.toLowerCase() + ' yet. Press "+ New ' + type.singular.toLowerCase() + '" to add the first one.' ) );
+				return;
+			}
+
+			const table = el( 'table', 'ds-hub__table' );
+			const header = el( 'tr' );
+
+			[ 'Title', 'Last updated', '' ].forEach( ( label ) => header.append( el( 'th', '', label ) ) );
+			table.append( header );
+
+			data.items.forEach( ( item ) => {
+				const tr = el( 'tr', 'ds-hub__row' + ( item.id === this.editing ? ' is-active' : '' ) );
+				const name = el( 'td' );
+				const actions = el( 'td', 'ds-hub__actions' );
+
+				name.append( el( 'span', 'ds-hub__itemtitle', item.title ) );
+
+				if ( item.status !== 'publish' ) {
+					name.append( el( 'span', 'ds-pill', item.status ) );
+				}
+
+				actions.append(
+					this.action( 'edit', 'Edit', () => this.edit( type, item.id ) ),
+					this.action( 'copy', 'Duplicate', () => this.duplicate( type, item ) ),
+					this.action( 'trash', 'Delete', () => this.remove( type, item ) )
+				);
+
+				tr.addEventListener( 'click', ( event ) => {
+					if ( ! event.target.closest( 'button' ) ) {
+						this.edit( type, item.id );
+					}
+				} );
+				tr.append( name, el( 'td', 'ds-hub__muted', item.modified ), actions );
+				table.append( tr );
+			} );
+
+			list.replaceChildren( table );
+		}
+
+		action( icon, title, onClick ) {
+			const button = el( 'button', 'ds-card__action' );
+
+			button.type = 'button';
+			button.title = title;
+			button.innerHTML = '<svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true">' + ContentHub.ACTION_ICONS[ icon ] + '</svg>';
+			button.addEventListener( 'click', onClick );
+			return button;
+		}
+
+		async duplicate( type, item ) {
+			if ( ! this.leave() ) {
+				return;
+			}
+
+			try {
+				const copy = await ds.Api.duplicateContentItem( item.id );
+				this.editing = copy.id;
+				this.renderContent();
+			} catch ( error ) {
+				window.alert( error.message || 'Could not duplicate it.' );
+			}
+		}
+
+		async remove( type, item ) {
+			if ( ! window.confirm( 'Move "' + item.title + '" to the bin? It can be restored from WordPress > ' + type.plural + ' > Bin.' ) ) {
+				return;
+			}
+
+			try {
+				await ds.Api.deleteContentItem( item.id );
+			} catch ( error ) {
+				window.alert( error.message || 'Could not delete it.' );
+				return;
+			}
+
+			if ( this.editing === item.id ) {
+				this.editing = null;
+				this.renderContent();
+			} else {
+				this.loadItems( type, this.main.querySelector( '.ds-hub__list' ) );
+			}
+		}
+
+		// The type's own settings (names, archive, editor, icon), with Save and Delete.
+		settingsCard( type ) {
+			const form = { ...type, supports: [ ...type.supports ] };
+			const card = el( 'section', 'ds-hub__card' );
+
 			const text = ( prop ) => {
 				const input = el( 'input' );
 
@@ -299,17 +489,12 @@
 				supports.append( wrap );
 			} );
 
-			const icon = el( 'select' );
-
-			ContentHub.ICONS.forEach( ( [ id, label ] ) => {
-				const option = el( 'option', '', label );
-
-				option.value = id;
-				option.selected = id === form.icon;
-				icon.append( option );
-			} );
-			icon.addEventListener( 'change', () => {
-				form.icon = icon.value;
+			const icon = new ds.Dropdown( {
+				options: ContentHub.ICONS.map( ( [ id, label ] ) => ( { value: id, label, icon: '<span class="dashicons ' + id + '"></span>' } ) ),
+				value: form.icon,
+				onChange: ( value ) => {
+					form.icon = value;
+				},
 			} );
 
 			const slug = el( 'input' );
@@ -318,18 +503,14 @@
 			slug.value = type.slug;
 			slug.disabled = true;
 
-			const settings = el( 'section', 'ds-hub__card' );
+			const foot = el( 'footer', 'ds-hub__cardfoot' );
+			const status = el( 'span', 'ds-hub__status' );
+			const remove = el( 'button', 'ds-btn', 'Delete type' );
+			const save = el( 'button', 'ds-btn ds-btn--primary', 'Save' );
 
-			settings.append(
-				el( 'h3', 'ds-hub__cardtitle', 'Settings' ),
-				row( 'Plural name', 'Used in menus and lists (Locations).', text( 'plural' ) ),
-				row( 'Singular name', 'One item (Location).', text( 'singular' ) ),
-				row( 'Address', 'Fixed once made: its posts are stored under it.', slug ),
-				row( 'Has archive', 'A page listing all items at /' + type.slug + '/ (uses the Archive template).', archive ),
-				row( 'Editor has', 'What editors see when writing an item. Custom fields are always on.', supports ),
-				row( 'Icon', 'In the WordPress admin menu.', icon )
-			);
-
+			remove.type = 'button';
+			save.type = 'button';
+			remove.addEventListener( 'click', () => this.deleteType( type ) );
 			save.addEventListener( 'click', async () => {
 				save.disabled = true;
 				status.textContent = 'Saving…';
@@ -345,71 +526,20 @@
 					status.classList.add( 'is-error' );
 				}
 			} );
+			foot.append( remove, status, save );
 
-			remove.addEventListener( 'click', () => this.deleteType( type ) );
+			card.append(
+				el( 'h3', 'ds-hub__cardtitle', 'Settings' ),
+				row( 'Plural name', 'Used in menus and lists (Locations).', text( 'plural' ) ),
+				row( 'Singular name', 'One item (Location).', text( 'singular' ) ),
+				row( 'Address', 'Fixed once made: its posts are stored under it.', slug ),
+				row( 'Has archive', 'A page listing all items at /' + type.slug + '/ (makes the Archive template).', archive ),
+				row( 'Editor has', 'What WordPress shows when writing an item. Custom fields are always on.', supports ),
+				row( 'Icon', 'In the WordPress admin menu.', icon.el ),
+				foot
+			);
 
-			// Items written in WordPress
-			const items = el( 'section', 'ds-hub__card' );
-			const itemsHead = el( 'div', 'ds-hub__cardhead' );
-			const list = el( 'div', 'ds-hub__items', 'Loading…' );
-
-			itemsHead.append( el( 'h3', 'ds-hub__cardtitle', 'Items' ) );
-			items.append( itemsHead, el( 'p', 'ds-note ds-hub__itemsnote', 'Items are written in WordPress with Gutenberg. Links open in a new tab.' ), list );
-
-			this.main.replaceChildren( head, settings, items );
-			this.loadItems( type.slug, list, itemsHead );
-		}
-
-		async loadItems( slug, list, head ) {
-			let data;
-
-			try {
-				data = await ds.Api.contentItems( slug );
-			} catch ( error ) {
-				list.textContent = error.message || 'Could not load the items.';
-				return;
-			}
-
-			if ( slug !== this.current ) {
-				return;
-			}
-
-			const add = el( 'a', 'ds-btn', '+ New item ↗' );
-
-			add.href = data.new;
-			add.target = '_blank';
-			add.rel = 'noopener';
-			head.append( add );
-
-			if ( ! data.items.length ) {
-				list.textContent = 'No items yet. (A type made just now is ready after the next page load.)';
-				return;
-			}
-
-			const table = el( 'table', 'ds-hub__table' );
-			const header = el( 'tr' );
-
-			[ 'Title', 'Status', 'Last updated', '' ].forEach( ( label ) => header.append( el( 'th', '', label ) ) );
-			table.append( header );
-
-			data.items.forEach( ( item ) => {
-				const tr = el( 'tr' );
-				const actions = el( 'td', 'ds-hub__actions' );
-				const edit = el( 'a', '', 'Edit ↗' );
-				const view = el( 'a', '', 'View ↗' );
-
-				edit.href = item.edit;
-				view.href = item.view;
-				[ edit, view ].forEach( ( link ) => {
-					link.target = '_blank';
-					link.rel = 'noopener';
-				} );
-				actions.append( edit, view );
-				tr.append( el( 'td', '', item.title ), el( 'td', 'ds-hub__muted', item.status ), el( 'td', 'ds-hub__muted', item.modified ), actions );
-				table.append( tr );
-			} );
-
-			list.replaceChildren( table );
+			return card;
 		}
 
 		async deleteType( type ) {
@@ -427,6 +557,7 @@
 			}
 
 			this.current = null;
+			this.showSettings = false;
 			await this.load();
 			this.onChanged();
 		}

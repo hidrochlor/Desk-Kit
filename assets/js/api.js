@@ -72,6 +72,15 @@
 
 		saveFields: ( slug, fields ) => call( { path: NS + '/content-types/fields', method: 'POST', data: { slug, fields } } ),
 
+		contentItem: ( id ) => call( { path: NS + '/content-types/item?id=' + Number( id ) } ),
+
+		// item: { id? (none = new), type, title, status, meta: { key: value } }
+		saveContentItem: ( item ) => call( { path: NS + '/content-types/item-save', method: 'POST', data: item } ),
+
+		duplicateContentItem: ( id ) => call( { path: NS + '/content-types/item-duplicate', method: 'POST', data: { id } } ),
+
+		deleteContentItem: ( id ) => call( { path: NS + '/content-types/item-delete', method: 'POST', data: { id } } ),
+
 		contentItems: ( slug ) => call( { path: NS + '/content-types/items?slug=' + encodeURIComponent( slug ) } ),
 
 		deleteTemplate: ( slug ) => call( { path: NS + '/templates/delete', method: 'POST', data: { slug } } ),
