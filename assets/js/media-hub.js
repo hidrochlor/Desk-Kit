@@ -21,8 +21,9 @@
 		];
 
 		// A PNG or JPEG that has not become WebP yet (uploaded before; it converts in the background).
+		// Not one that was kept as its original on purpose (its WebP came out bigger).
 		static legacy( image ) {
-			return ! image.webp && /image\/(png|jpeg)/.test( image.mime );
+			return ! image.webp && ! image.kept && /image\/(png|jpeg)/.test( image.mime );
 		}
 
 		static QUALITIES = [
@@ -56,6 +57,8 @@
 			this.quality = 82;
 			this.canConvert = false;
 			this.results = {}; // id -> what the last convert did ("Re-made at 90: 19 KB -> 26 KB")
+			this.picked = new Set(); // ids ticked for a bulk action
+			this.anchor = null; // the last ticked id (shift-click ticks the range from it)
 			this.loaded = false;
 			this.busy = '';
 		}
@@ -71,6 +74,8 @@
 			if ( ! this.find( this.selected ) ) {
 				this.selected = this.images.length ? this.images[ 0 ].id : null;
 			}
+
+			this.picked = new Set( [ ...this.picked ].filter( ( id ) => this.find( id ) ) );
 		}
 
 		find( id ) {
@@ -224,29 +229,50 @@
 				return box;
 			}
 
-			const cards = el( 'div', 'ds-media__cards' );
+			const cards = el( 'div', 'ds-media__cards' + ( this.picked.size ? ' is-picking' : '' ) );
 
-			images.forEach( ( image ) => cards.append( this.card( image ) ) );
+			images.forEach( ( image ) => cards.append( this.card( image, images ) ) );
+
+			if ( this.picked.size ) {
+				box.append( this.selectionBar( images ) );
+			}
+
 			box.append( cards );
 			return box;
 		}
 
-		card( image ) {
-			const card = el( 'button', 'ds-media__card' + ( image.id === this.selected ? ' is-active' : '' ) );
+		card( image, shown ) {
+			const picked = this.picked.has( image.id );
+			const card = el( 'div', 'ds-media__card' + ( image.id === this.selected ? ' is-active' : '' ) + ( picked ? ' is-picked' : '' ) );
 			const thumb = el( 'div', 'ds-media__thumb' );
+			const tick = el( 'button', 'ds-media__tick' );
+
+			tick.type = 'button';
+			tick.setAttribute( 'role', 'checkbox' );
+			tick.setAttribute( 'aria-checked', String( picked ) );
+			tick.setAttribute( 'aria-label', 'Select ' + image.file );
+			tick.title = 'Select (Shift-click: a range)';
+			tick.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+			tick.addEventListener( 'click', ( event ) => {
+				event.stopPropagation();
+				this.tick( image.id, shown, event.shiftKey );
+			} );
 			const img = el( 'img' );
 			const name = el( 'span', 'ds-media__name', image.file );
 			const line = el( 'span', 'ds-media__line' );
 			const saving = MediaHub.saving( image );
 
-			card.type = 'button';
+			card.tabIndex = 0;
+			card.setAttribute( 'role', 'button' );
 			img.src = image.thumb;
 			img.alt = '';
 			img.loading = 'lazy';
-			thumb.append( img );
+			thumb.append( img, tick );
 
 			line.append(
-				el( 'span', 'ds-media__badge' + ( image.webp ? ' is-good' : ' is-warn' ), MediaHub.format( image.mime ) ),
+				Object.assign( el( 'span', 'ds-media__badge' + ( image.webp || image.kept ? ' is-good' : ' is-warn' ), MediaHub.format( image.mime ) ), {
+					title: image.kept ? 'Kept as ' + MediaHub.format( image.mime ) + ': smaller than its WebP' : '',
+				} ),
 				el( 'span', 'ds-media__weight', MediaHub.size( image.served ) )
 			);
 
@@ -274,11 +300,81 @@
 
 			card.append( thumb, name, line, flags );
 			card.title = image.file + ' · ' + image.width + ' × ' + image.height;
-			card.addEventListener( 'click', () => {
+			card.addEventListener( 'click', ( event ) => {
+				// While ticking, a click (or shift-click) on a card ticks it too.
+				if ( this.picked.size || event.shiftKey ) {
+					this.tick( image.id, shown, event.shiftKey );
+					return;
+				}
+
 				this.selected = image.id;
 				this.rerender();
 			} );
+			card.addEventListener( 'keydown', ( event ) => {
+				if ( event.key === 'Enter' || event.key === ' ' ) {
+					event.preventDefault();
+					card.click();
+				}
+			} );
 			return card;
+		}
+
+		// Ticks or unticks one image; shift = every image between the last ticked one and this one.
+		tick( id, shown, range ) {
+			const ids = shown.map( ( image ) => image.id );
+
+			if ( range && this.anchor !== null && ids.includes( this.anchor ) ) {
+				const [ from, to ] = [ ids.indexOf( this.anchor ), ids.indexOf( id ) ].sort( ( a, b ) => a - b );
+
+				ids.slice( from, to + 1 ).forEach( ( each ) => this.picked.add( each ) );
+			} else if ( this.picked.has( id ) ) {
+				this.picked.delete( id );
+			} else {
+				this.picked.add( id );
+			}
+
+			this.anchor = id;
+			this.rerender();
+		}
+
+		// Shown while images are ticked: how many, quick picks, and Delete (unused ones only).
+		selectionBar( shown ) {
+			const bar = el( 'div', 'ds-media__selbar' );
+			const picked = this.images.filter( ( image ) => this.picked.has( image.id ) );
+			const unused = picked.filter( ( image ) => ! image.used.length );
+			const used = picked.length - unused.length;
+			const button = ( label, cls, run ) => {
+				const b = el( 'button', cls, label );
+				b.type = 'button';
+				b.addEventListener( 'click', run );
+				return b;
+			};
+			const info = el( 'span', 'ds-media__selinfo' );
+
+			info.append( el( 'strong', '', picked.length + ' selected' ) );
+
+			if ( used ) {
+				info.append( el( 'span', 'ds-media__selkept', used + ' in use, will be kept' ) );
+			}
+
+			const allUnused = shown.filter( ( image ) => ! image.used.length );
+			const remove = button( unused.length ? 'Delete ' + unused.length : 'Nothing to delete', 'ds-btn ds-btn--danger', () => this.removeMany( unused ) );
+
+			remove.disabled = ! unused.length || Boolean( this.busy );
+			bar.append(
+				info,
+				el( 'span', 'ds-media__selspace' ),
+				...( allUnused.length && allUnused.some( ( image ) => ! this.picked.has( image.id ) ) ? [ button( 'Select all unused', 'ds-btn ds-btn--ghost', () => {
+					allUnused.forEach( ( image ) => this.picked.add( image.id ) );
+					this.rerender();
+				} ) ] : [] ),
+				button( 'Clear', 'ds-btn ds-btn--ghost', () => {
+					this.picked.clear();
+					this.rerender();
+				} ),
+				remove
+			);
+			return bar;
 		}
 
 		// ---- The selected image ----
@@ -320,6 +416,10 @@
 
 			if ( image.quality ) {
 				facts.push( 'quality ' + image.quality + ( image.quality === this.quality ? ' (current)' : '' ) );
+			}
+
+			if ( image.kept ) {
+				facts.push( 'kept as ' + MediaHub.format( image.mime ) + ': smaller than WebP' );
 			}
 
 			facts.push( 'uploaded ' + image.date );
@@ -373,8 +473,8 @@
 					el( 'p', 'ds-media__verdict', MediaHub.saving( image ) + '% lighter. The original is kept in the uploads folder.' )
 				);
 			} else {
-				box.append( bar( 'Served ' + MediaHub.format( image.mime ), image.served, image.webp ? 'is-served' : 'is-original' ) );
-				box.append( el( 'p', 'ds-media__verdict', image.webp ? 'Uploaded as WebP already.' : 'Not converted yet: the site serves this file as it is.' ) );
+				box.append( bar( 'Served ' + MediaHub.format( image.mime ), image.served, image.webp || image.kept ? 'is-served' : 'is-original' ) );
+				box.append( el( 'p', 'ds-media__verdict', image.kept ? 'Kept as ' + MediaHub.format( image.mime ) + ': its WebP came out bigger (common for flat graphics like UI screenshots and logos), so the original is served.' : image.webp ? 'Uploaded as WebP already.' : 'Not converted yet: the site serves this file as it is.' ) );
 			}
 
 			return box;
@@ -488,12 +588,43 @@
 			}
 
 			try {
-				await ds.Api.mediaDelete( image.id );
+				await ds.Api.mediaDelete( [ image.id ] );
 				this.selected = null;
 				await this.reload();
 			} catch ( error ) {
 				window.alert( error.message || 'Could not delete it.' );
 			}
+		}
+
+		async removeMany( images ) {
+			if ( ! images.length ) {
+				return;
+			}
+
+			const size = MediaHub.size( images.reduce( ( sum, image ) => sum + image.original + image.served, 0 ) );
+			const names = images.slice( 0, 8 ).map( ( image ) => '  ' + image.file ).join( '\n' ) + ( images.length > 8 ? '\n  … and ' + ( images.length - 8 ) + ' more' : '' );
+
+			if ( ! window.confirm( 'Delete ' + images.length + ' unused image' + ( images.length === 1 ? '' : 's' ) + ' and all their sizes (about ' + size + ')? This cannot be undone.\n\n' + names ) ) {
+				return;
+			}
+
+			this.busy = 'Deleting…';
+			this.rerender();
+
+			try {
+				const result = await ds.Api.mediaDelete( images.map( ( image ) => image.id ) );
+
+				result.deleted.forEach( ( id ) => this.picked.delete( id ) );
+
+				if ( result.kept.length ) {
+					window.alert( result.kept.length + ' kept:\n' + result.kept.map( ( item ) => '  ' + ( this.find( item.id ) || { file: item.id } ).file + ' (' + item.reason + ')' ).join( '\n' ) );
+				}
+			} catch ( error ) {
+				window.alert( error.message || 'Could not delete them.' );
+			}
+
+			this.busy = '';
+			await this.reload();
 		}
 	}
 

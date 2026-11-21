@@ -97,11 +97,12 @@ Put a component inside the loop (select the loop row, insert the component). The
 
 Every image in the Media Library, and what it costs the page.
 
-- **Uploads become WebP by themselves.** WordPress keeps your original file, makes a full-size WebP and its smaller sizes as WebP only. The site shows the WebP.
+- **Uploads become WebP by themselves.** WordPress keeps your original file, makes a full-size WebP and its smaller sizes as WebP only. The site shows the WebP. Unless the WebP comes out bigger, which happens with flat graphics (UI screenshots, logos): then the original PNG is kept and shown, marked "kept as PNG: smaller than WebP".
 - **Left:** what is left for you to check. **No alt text**, **Not used**. Every card shows the quality its image was made at (q82), highlighted when the setting is now another; its details then offer **Re-make**. **Not WebP yet** appears only for images uploaded before WebP was switched on (they also convert by themselves while you use the dashboard).
 - **Middle:** totals (originals vs what the site serves, % lighter) and a card per image.
 - **Right:** the selected image. Its quality, original vs served weight, every size WordPress made, alt text (it saves when you leave the box), and **Used on**: which part, template, component, page, post, featured image or field shows it. **Delete** appears only when nothing uses it.
 - **WebP quality** (top): 82 is balanced, 90 sharper and bigger, 60/70 smaller. New uploads use it at once. Images made at another quality show a **Re-make** button; re-making always starts from the original file, so switching from 82 to 90 and back loses nothing.
+- **Delete several:** tick images (the box in a card's corner; Shift-click ticks a range, **Select all unused** ticks every unused one). The bar above the cards deletes the ticked ones. Images still used somewhere are never deleted: the bar says how many will be kept.
 - **+ Upload** opens WordPress's uploader. Alt text typed there is kept.
 
 Images further down a page load only when the visitor scrolls near them (lazy loading). Images in the first section under the header load straight away.

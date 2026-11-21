@@ -67,7 +67,8 @@
 
 		mediaAlt: ( id, alt ) => call( { path: NS + '/media/alt', method: 'POST', data: { id, alt } } ),
 
-		mediaDelete: ( id ) => call( { path: NS + '/media/delete', method: 'POST', data: { id } } ),
+		// Deletes the unused ones among these: { deleted: [ids], kept: [ { id, reason } ] }.
+		mediaDelete: ( ids ) => call( { path: NS + '/media/delete', method: 'POST', data: { ids } } ),
 
 		mediaQuality: ( quality ) => call( { path: NS + '/media/quality', method: 'POST', data: { quality } } ),
 

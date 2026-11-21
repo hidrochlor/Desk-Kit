@@ -6,7 +6,7 @@
  * starts it here.
  *
  * REST: GET media; POST media/convert { ids, again }; POST media/alt { id, alt };
- *       POST media/delete { id }; POST media/quality { quality }.
+ *       POST media/delete { ids } (unused ones only); POST media/quality { quality }.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -88,15 +88,7 @@ class Desk_Studio_Media {
 				return array( 'alt' => get_post_meta( $id, '_wp_attachment_image_alt', true ) );
 
 			case 'delete':
-				if ( ! $this->is_image( $id ) ) {
-					return new WP_Error( 'desk_studio_media', 'No such image.', array( 'status' => 404 ) );
-				}
-
-				if ( ! empty( $this->usage( array( $id ) )[ $id ] ) ) {
-					return new WP_Error( 'desk_studio_media_used', 'This image is still used. Remove it from those places first.', array( 'status' => 409 ) );
-				}
-
-				return array( 'deleted' => (bool) wp_delete_attachment( $id, true ) );
+				return $this->delete( $request['ids'] ? array_map( 'intval', (array) $request['ids'] ) : array( $id ) );
 
 			case 'quality':
 				$saved = $this->site_settings->save( array( 'imageQuality' => (int) $request['quality'] ) );
@@ -129,6 +121,40 @@ class Desk_Studio_Media {
 			'converted' => $done,
 			'images'    => array_values( array_filter( array_map( fn( $id ) => $this->describe( $id, $usage[ $id ] ?? array() ), array_keys( $done ) ) ) ),
 		);
+	}
+
+	/**
+	 * Deletes the unused images among these (with all their files). Used ones are kept, never
+	 * deleted: { deleted: [ids], kept: [ { id, reason } ] }.
+	 */
+	private function delete( array $ids ) {
+		$ids   = array_values( array_filter( array_unique( $ids ), array( $this, 'is_image' ) ) );
+		$usage = $this->usage( $ids );
+		$done  = array(
+			'deleted' => array(),
+			'kept'    => array(),
+		);
+
+		foreach ( $ids as $id ) {
+			if ( ! empty( $usage[ $id ] ) ) {
+				$done['kept'][] = array(
+					'id'     => $id,
+					'reason' => 'used: ' . implode( ', ', array_map( fn( $place ) => $place['kind'] . ' ' . $place['label'], $usage[ $id ] ) ),
+				);
+				continue;
+			}
+
+			if ( wp_delete_attachment( $id, true ) ) {
+				$done['deleted'][] = $id;
+			} else {
+				$done['kept'][] = array(
+					'id'     => $id,
+					'reason' => 'WordPress could not delete it',
+				);
+			}
+		}
+
+		return $done;
 	}
 
 	private function is_image( $id ) {
@@ -190,6 +216,8 @@ class Desk_Studio_Media {
 			'webp'         => 'webp' === strtolower( pathinfo( $file, PATHINFO_EXTENSION ) ),
 			// The WebP quality it was made at (0 = unknown, e.g. uploaded as WebP).
 			'quality'      => (int) get_post_meta( $id, '_desk_webp_quality', true ),
+			// Kept as its original on purpose: the WebP came out bigger (flat graphics).
+			'kept'         => (bool) get_post_meta( $id, '_desk_webp_kept', true ),
 			'sizes'        => $sizes,
 			'used'         => $used,
 			'edit'         => admin_url( 'post.php?post=' . $id . '&action=edit' ),
