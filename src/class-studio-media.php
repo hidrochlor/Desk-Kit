@@ -15,9 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Desk_Studio_Media {
 
-	const LIMIT  = 300;
-	const THEME  = 'themes/desk-theme';
-	const HEAVY  = 153600; // 150 KB served: worth a look
+	const LIMIT = 300;
+	const THEME = 'themes/desk-theme';
 
 	private $site_settings;
 
@@ -48,7 +47,7 @@ class Desk_Studio_Media {
 	}
 
 	/**
-	 * { images: [...], quality, canConvert, heavy }
+	 * { images: [...], quality, canConvert }
 	 */
 	public function list_all() {
 		$ids = get_posts(
@@ -70,7 +69,6 @@ class Desk_Studio_Media {
 			'images'     => array_values( array_filter( $images ) ),
 			'quality'    => (int) $this->site_settings->read()['imageQuality'],
 			'canConvert' => class_exists( 'Desk_Images' ) && wp_image_editor_supports( array( 'mime_type' => 'image/webp' ) ),
-			'heavy'      => self::HEAVY,
 		);
 	}
 
@@ -190,6 +188,8 @@ class Desk_Studio_Media {
 			'originalFile' => wp_basename( $original ),
 			'converted'    => 'webp' === strtolower( pathinfo( $file, PATHINFO_EXTENSION ) ) && $original !== $file,
 			'webp'         => 'webp' === strtolower( pathinfo( $file, PATHINFO_EXTENSION ) ),
+			// The WebP quality it was made at (0 = unknown, e.g. uploaded as WebP).
+			'quality'      => (int) get_post_meta( $id, '_desk_webp_quality', true ),
 			'sizes'        => $sizes,
 			'used'         => $used,
 			'edit'         => admin_url( 'post.php?post=' . $id . '&action=edit' ),

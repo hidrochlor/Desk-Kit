@@ -611,7 +611,22 @@
 
 				const frame = wp.media( { title: 'Upload images', library: { type: 'image' }, multiple: true, button: { text: 'Done' } } );
 
-				frame.on( 'close', () => window.setTimeout( resolve, 0 ) );
+				// WordPress saves alt text typed in the uploader on its own schedule; pressing Done right
+				// after typing can close the window before it does. So the alt text of the images
+				// uploaded here (they are selected) is saved by Studio before the list reloads.
+				frame.on( 'close', async () => {
+					const uploaded = frame.state().get( 'selection' ).models.filter( ( model ) => model.get( 'id' ) && model.get( 'alt' ) );
+
+					for ( const model of uploaded ) {
+						try {
+							await ds.Api.mediaAlt( model.get( 'id' ), model.get( 'alt' ) );
+						} catch ( error ) {
+							// The list shows what was saved.
+						}
+					}
+
+					resolve();
+				} );
 				frame.open();
 				frame.content.mode( 'upload' );
 			} );

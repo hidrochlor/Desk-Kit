@@ -3121,6 +3121,11 @@ li.CodeMirror-hint-active {
 	margin-left: auto;
 }
 
+.ds-media__notice .ds-btn {
+	flex: none;
+	white-space: nowrap;
+}
+
 .ds-media__notice {
 	display: flex;
 	gap: 12px;
@@ -3243,6 +3248,18 @@ li.CodeMirror-hint-active {
 	color: #6fd39b;
 }
 
+.ds-media__q {
+	color: var(--muted);
+	font-family: ui-monospace, Consolas, monospace;
+}
+
+.ds-media__q.is-other {
+	padding: 0 5px;
+	border-radius: 4px;
+	background: var(--accent-soft);
+	color: #cbbcff;
+}
+
 .ds-media__flag {
 	padding: 0 6px;
 	border: 1px solid rgba( 240, 160, 60, 0.4 );
@@ -3268,15 +3285,30 @@ li.CodeMirror-hint-active {
 	padding-top: 12px;
 }
 
+/* The panel is a column that shrinks its children: the preview keeps its own height. */
+.ds-media__body > * {
+	flex-shrink: 0;
+}
+
 .ds-media__preview {
-	max-height: 240px;
+	width: 100%;
+	max-height: 260px;
 }
 
 .ds-media__preview img {
 	display: block;
-	max-width: 100%;
-	max-height: 240px;
+	width: 100%;
+	height: 100%;
 	object-fit: contain;
+}
+
+.ds-media__result {
+	margin: 4px 0 0;
+	padding: 6px 10px;
+	border-radius: 6px;
+	background: rgba( 80, 200, 130, 0.12 );
+	color: #6fd39b;
+	font-size: 11.5px;
 }
 
 .ds-media__facts {
@@ -3408,4 +3440,32 @@ li.CodeMirror-hint-active {
 	background: var(--bg);
 	color: var(--text);
 	font: inherit;
+}
+
+/* Property fields (Components panel, Selected panel): a faint box says "you can type here";
+   hover shows its edge, typing shows the accent. */
+.ds-compedit .ds-compedit__prop input[type='text'],
+.ds-props .ds-cv__row input[type='text'],
+.ds-props .ds-cv__row input[type='number'],
+.ds-props .ds-cv__row input[type='url'],
+.ds-props .ds-cv__row textarea {
+	margin: 1px 0;
+	padding: 3px 7px;
+	border: 1px solid rgba( 255, 255, 255, 0.07 );
+	border-radius: 5px;
+	background: rgba( 0, 0, 0, 0.22 );
+	transition: border-color 0.1s;
+}
+
+.ds-compedit .ds-compedit__prop input[type='text']:hover,
+.ds-props .ds-cv__row input:hover,
+.ds-props .ds-cv__row textarea:hover {
+	border-color: #4a4a55;
+}
+
+.ds-compedit .ds-compedit__prop input[type='text']:focus,
+.ds-props .ds-cv__row input:focus,
+.ds-props .ds-cv__row textarea:focus {
+	border-color: var(--accent);
+	outline: 0;
 }

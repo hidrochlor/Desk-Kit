@@ -10,13 +10,20 @@
 	// Left: filters with counts. Middle: a summary strip and a grid of cards. Right: the selected
 	// image's details, always shown (like the Content tab).
 	class MediaHub {
+		// Uploads become WebP by themselves, so the checks are about what is left to do by hand.
+		// "Not WebP yet" shows only when it has images (optional: true). Another quality shows on
+		// the cards (q82) and in the notice above them, not as a filter.
 		static FILTERS = [
 			[ 'all', 'All images', () => true ],
-			[ 'todo', 'Not optimised', ( image ) => ! image.webp ],
-			[ 'heavy', 'Heavy', ( image, hub ) => image.served > hub.heavy ],
 			[ 'noalt', 'No alt text', ( image ) => ! image.alt.trim() ],
 			[ 'unused', 'Not used', ( image ) => ! image.used.length ],
+			[ 'legacy', 'Not WebP yet', ( image ) => MediaHub.legacy( image ), true ],
 		];
+
+		// A PNG or JPEG that has not become WebP yet (uploaded before; it converts in the background).
+		static legacy( image ) {
+			return ! image.webp && /image\/(png|jpeg)/.test( image.mime );
+		}
 
 		static QUALITIES = [
 			{ value: '60', label: '60 · smallest files' },
@@ -47,8 +54,8 @@
 			this.filter = 'all';
 			this.selected = null;
 			this.quality = 82;
-			this.heavy = 153600;
 			this.canConvert = false;
+			this.results = {}; // id -> what the last convert did ("Re-made at 90: 19 KB -> 26 KB")
 			this.loaded = false;
 			this.busy = '';
 		}
@@ -58,7 +65,6 @@
 
 			this.images = data.images;
 			this.quality = data.quality;
-			this.heavy = data.heavy;
 			this.canConvert = data.canConvert;
 			this.loaded = true;
 
@@ -69,6 +75,11 @@
 
 		find( id ) {
 			return this.images.find( ( image ) => image.id === id ) || null;
+		}
+
+		// Made as WebP at a quality other than the current setting (a quality change has not reached it).
+		stale( image ) {
+			return image.converted && image.quality > 0 && image.quality !== this.quality;
 		}
 
 		count( id ) {
@@ -90,7 +101,7 @@
 
 			return [
 				head,
-				...MediaHub.FILTERS.map( ( [ id, label ] ) => {
+				...MediaHub.FILTERS.filter( ( [ id, , , optional ] ) => ! optional || this.count( id ) || this.filter === id ).map( ( [ id, label ] ) => {
 					const item = el( 'button', 'ds-item ds-media__filter' + ( this.filter === id ? ' is-active' : '' ) );
 					const count = this.count( id );
 
@@ -102,7 +113,7 @@
 					} );
 					return item;
 				} ),
-				el( 'p', 'ds-note', 'Heavy = over ' + MediaHub.size( this.heavy ) + ' served. New uploads become WebP automatically.' ),
+				el( 'p', 'ds-note', 'Uploads become WebP by themselves, at the quality set above the images. Alt text and unused images are the checks left to you.' ),
 			];
 		}
 
@@ -148,7 +159,7 @@
 			const box = el( 'div', 'ds-media__summary' );
 			const original = this.images.reduce( ( sum, image ) => sum + image.original, 0 );
 			const served = this.images.reduce( ( sum, image ) => sum + image.served, 0 );
-			const todo = this.images.filter( ( image ) => ! image.webp );
+			const todo = this.images.filter( ( image ) => MediaHub.legacy( image ) );
 			const stat = ( value, label ) => {
 				const item = el( 'div', 'ds-media__stat' );
 				item.append( el( 'strong', '', value ), el( 'span', '', label ) );
@@ -163,7 +174,9 @@
 			);
 
 			if ( todo.length && this.canConvert ) {
-				const button = el( 'button', 'ds-btn ds-btn--primary ds-media__convertall', this.busy || 'Convert ' + todo.length + ' to WebP' );
+				const button = el( 'button', 'ds-btn ds-btn--primary ds-media__convertall', this.busy || 'Convert ' + todo.length + ' older to WebP' );
+
+				button.title = 'Uploaded before WebP was on. They also convert by themselves, a few at a time, while you use the WordPress dashboard.';
 
 				button.type = 'button';
 				button.disabled = Boolean( this.busy );
@@ -185,7 +198,6 @@
 						const saved = await ds.Api.mediaQuality( Number( value ) );
 
 						this.quality = saved.quality;
-						this.qualityChanged = true;
 						this.rerender();
 					} catch ( error ) {
 						window.alert( error.message || 'Could not save the quality.' );
@@ -193,7 +205,7 @@
 				},
 			} );
 
-			wrap.title = 'How much WebP compresses. Lower = smaller files, a little softer. Saved for the live site too (settings.json).';
+			wrap.title = 'How much WebP compresses. Lower = smaller files, a little softer. New uploads use it at once; existing images when you re-make them (always from their original). Saved for the live site too (settings.json).';
 			wrap.append( el( 'span', '', 'WebP quality' ), picker.el );
 			return wrap;
 		}
@@ -201,17 +213,6 @@
 		grid() {
 			const images = this.shown();
 			const box = el( 'div', 'ds-media__grid' );
-
-			if ( this.qualityChanged && this.images.some( ( image ) => image.converted ) ) {
-				const note = el( 'div', 'ds-media__notice' );
-				const again = el( 'button', 'ds-btn', this.busy || 'Convert all again' );
-
-				again.type = 'button';
-				again.disabled = Boolean( this.busy );
-				again.addEventListener( 'click', () => this.convert( this.images.filter( ( image ) => image.converted ).map( ( image ) => image.id ), true ) );
-				note.append( el( 'span', '', 'Quality is now ' + this.quality + '. New uploads use it; existing images keep theirs until converted again.' ), again );
-				box.append( note );
-			}
 
 			if ( ! this.images.length ) {
 				box.append( el( 'p', 'ds-media__empty', 'No images yet. Press "+ Upload" to add the first ones: they become WebP as they arrive.' ) );
@@ -246,11 +247,18 @@
 
 			line.append(
 				el( 'span', 'ds-media__badge' + ( image.webp ? ' is-good' : ' is-warn' ), MediaHub.format( image.mime ) ),
-				el( 'span', 'ds-media__weight' + ( image.served > this.heavy ? ' is-heavy' : '' ), MediaHub.size( image.served ) )
+				el( 'span', 'ds-media__weight', MediaHub.size( image.served ) )
 			);
 
 			if ( saving ) {
 				line.append( el( 'span', 'ds-media__saving', '−' + saving + '%' ) );
+			}
+
+			// The quality it was made at, always; highlighted when the setting is now another one.
+			if ( image.quality ) {
+				line.append( Object.assign( el( 'span', 'ds-media__q' + ( this.stale( image ) ? ' is-other' : '' ), 'q' + image.quality ), {
+					title: 'Made at quality ' + image.quality + ( this.stale( image ) ? ' (the setting is now ' + this.quality + ': re-make it from its details)' : '' ),
+				} ) );
 			}
 
 			const flags = el( 'span', 'ds-media__flags' );
@@ -262,6 +270,7 @@
 			if ( ! image.used.length ) {
 				flags.append( Object.assign( el( 'span', 'ds-media__flag is-dim', 'unused' ), { title: 'Not used anywhere' } ) );
 			}
+
 
 			card.append( thumb, name, line, flags );
 			card.title = image.file + ' · ' + image.width + ' × ' + image.height;
@@ -288,13 +297,14 @@
 
 			head.append( el( 'span', 'ds-itemed__title', image.file ), actions );
 
-			if ( this.canConvert ) {
-				const convert = el( 'button', 'ds-btn' + ( image.webp ? '' : ' ds-btn--primary' ), image.webp ? 'Convert again' : 'Convert to WebP' );
+			// A button only when it would change something: not WebP yet, or made at another quality.
+			if ( this.canConvert && ( MediaHub.legacy( image ) || this.stale( image ) ) ) {
+				const convert = el( 'button', 'ds-btn ds-btn--primary', MediaHub.legacy( image ) ? 'Convert to WebP' : 'Re-make at quality ' + this.quality );
 
 				convert.type = 'button';
-				convert.disabled = Boolean( this.busy ) || ( image.webp && ! image.converted );
-				convert.title = image.webp ? ( image.converted ? 'Make the WebP again from the original, at quality ' + this.quality : 'Uploaded as WebP: there is no other original' ) : 'Write it and its sizes as WebP (the original is kept)';
-				convert.addEventListener( 'click', () => this.convert( [ image.id ], image.webp ) );
+				convert.disabled = Boolean( this.busy );
+				convert.title = MediaHub.legacy( image ) ? 'Write it and its sizes as WebP (the original is kept)' : 'Make the WebP files again from the original ' + image.originalFile + ', at quality ' + this.quality;
+				convert.addEventListener( 'click', () => this.convert( [ image.id ], ! MediaHub.legacy( image ) ) );
 				actions.append( convert );
 			}
 
@@ -303,11 +313,21 @@
 
 			img.src = image.url;
 			img.alt = image.alt;
+			preview.style.aspectRatio = image.width && image.height ? image.width + ' / ' + image.height : '';
 			preview.append( img );
+
+			const facts = [ image.width + ' × ' + image.height, MediaHub.format( image.mime ) ];
+
+			if ( image.quality ) {
+				facts.push( 'quality ' + image.quality + ( image.quality === this.quality ? ' (current)' : '' ) );
+			}
+
+			facts.push( 'uploaded ' + image.date );
 
 			body.append(
 				preview,
-				el( 'p', 'ds-media__facts', image.width + ' × ' + image.height + ' · ' + MediaHub.format( image.mime ) + ' · uploaded ' + image.date ),
+				el( 'p', 'ds-media__facts', facts.join( ' · ' ) ),
+				...( this.results[ image.id ] ? [ el( 'p', 'ds-media__result', this.results[ image.id ] ) ] : [] ),
 				this.section( 'Weight', this.weight( image ) ),
 				this.section( 'Sizes WordPress made', this.sizes( image ) ),
 				this.section( 'Alt text', this.altField( image ) ),
@@ -446,6 +466,9 @@
 						const index = this.images.findIndex( ( image ) => image.id === fresh.id );
 
 						if ( index >= 0 ) {
+							const before = this.images[ index ];
+
+							this.results[ fresh.id ] = ( again ? 'Re-made at quality ' + fresh.quality : 'Converted to WebP' ) + ': ' + MediaHub.size( before.served ) + ' → ' + MediaHub.size( fresh.served ) + '.';
 							this.images[ index ] = fresh;
 						}
 					} );
@@ -456,7 +479,6 @@
 			}
 
 			this.busy = '';
-			this.qualityChanged = this.qualityChanged && ! again;
 			this.rerender();
 		}
 
