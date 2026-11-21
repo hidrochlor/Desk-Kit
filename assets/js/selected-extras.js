@@ -68,8 +68,14 @@
 			{ value: 'post.date', label: 'Date' },
 		];
 
+		// Type marks, as in the Content hub's field cards.
+		static MARKS = { text: 'T', textarea: '¶', url: '↗', image: '▣', number: '#' };
+		static TYPE_NAMES = { text: 'Text', textarea: 'Long text', url: 'Link', image: 'Image', number: 'Number' };
+
 		// component: { title, props }; attrs: the copy's block attributes;
 		// loop: null, or { label, fields: [ { key, label } ] } when the copy is inside a loop.
+		// One row per property: its type mark, its label, then its value (typed, or in a loop
+		// where it comes from).
 		static build( component, attrs, loop, { onChange, chooseImage } ) {
 			const props = { ...( attrs.props || {} ) };
 			const map = { ...( attrs.map || {} ) };
@@ -86,48 +92,55 @@
 				return box;
 			}
 
-			box.append( el( 'p', 'ds-props__help', loop ? 'Each property can come from the ' + loop.label + ' post, or be typed here (the same on every post).' : 'Values for this copy. Empty = the component\'s default.' ) );
+			const list = el( 'div', 'ds-cv' );
+
+			box.append( el( 'p', 'ds-props__help', loop ? 'In a loop over ' + loop.label + ': each property comes from the post, or is typed here (the same on every post).' : 'This copy\'s values. Empty = the component\'s default.' ), list );
 
 			component.props.forEach( ( prop ) => {
+				const row = el( 'div', 'ds-cv__row' );
+				const mark = el( 'span', 'ds-cv__mark', ComponentValues.MARKS[ prop.type ] || 'T' );
+				const body = el( 'div', 'ds-cv__body' );
 				const input = ComponentValues.input( prop, props[ prop.key ] || '', ( value ) => {
 					props[ prop.key ] = value;
 					send();
 				}, chooseImage );
 
-				if ( ! loop ) {
-					box.append( field( prop.label, input, prop.default ? 'Default: ' + prop.default : '', prop.type === 'image' ) );
-					return;
+				mark.title = ComponentValues.TYPE_NAMES[ prop.type ] || 'Text';
+				body.append( el( 'span', 'ds-cv__label', prop.label ) );
+
+				if ( loop ) {
+					const source = new ds.Dropdown( {
+						className: 'ds-cv__source',
+						options: [
+							{ value: '', label: 'Typed here' },
+							...ComponentValues.POST_SOURCES,
+							...loop.fields.map( ( item ) => ( { value: 'meta.' + item.key, label: 'Field: ' + item.label } ) ),
+						],
+						value: map[ prop.key ] || '',
+						onChange: ( value ) => {
+							if ( value ) {
+								map[ prop.key ] = value;
+								delete props[ prop.key ];
+							} else {
+								delete map[ prop.key ];
+							}
+
+							send();
+						},
+					} );
+
+					source.el.setAttribute( 'aria-label', prop.label + ': comes from' );
+					body.append( source.el );
+
+					if ( ! map[ prop.key ] ) {
+						body.append( input );
+					}
+				} else {
+					body.append( input );
 				}
 
-				const options = [
-					{ value: '', label: 'Typed here' },
-					...ComponentValues.POST_SOURCES,
-					...loop.fields.map( ( item ) => ( { value: 'meta.' + item.key, label: 'Field: ' + item.label } ) ),
-				];
-				const source = new ds.Dropdown( {
-					className: 'ds-props__dd',
-					options,
-					value: map[ prop.key ] || '',
-					onChange: ( value ) => {
-						if ( value ) {
-							map[ prop.key ] = value;
-							delete props[ prop.key ];
-						} else {
-							delete map[ prop.key ];
-						}
-
-						send();
-					},
-				} );
-				const wrap = el( 'div', 'ds-props__pair' );
-
-				wrap.append( source.el );
-
-				if ( ! map[ prop.key ] ) {
-					wrap.append( input );
-				}
-
-				box.append( field( prop.label, wrap, '', true ) );
+				row.append( mark, body );
+				list.append( row );
 			} );
 
 			return box;
@@ -153,7 +166,7 @@
 			}
 
 			return textBox( value, onCommit, {
-				placeholder: prop.default || '',
+				placeholder: prop.default || 'Empty',
 				type: prop.type === 'number' ? 'number' : prop.type === 'url' ? 'url' : 'text',
 				multiline: prop.type === 'textarea',
 			} );

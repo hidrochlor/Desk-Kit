@@ -38,6 +38,12 @@
 
 		setOptions( options, value = this.value ) {
 			this.options = options.map( Dropdown.normalise );
+			// A value that is not in the list (a post type Studio does not know yet, a field that was
+			// removed) stays visible as it is, never silently replaced by the first option.
+			if ( value && ! this.options.some( ( o ) => o.value === value ) ) {
+				this.options = [ ...this.options, { value, label: value + ' (not found)' } ];
+			}
+
 			this.value = this.options.some( ( o ) => o.value === value ) ? value : this.options.length ? this.options[ 0 ].value : '';
 			this.paint();
 		}

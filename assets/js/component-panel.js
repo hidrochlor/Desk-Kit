@@ -189,9 +189,15 @@
 			return box;
 		}
 
+		// One property, drawn like a copy's property in the Selected panel: type mark, name (bold),
+		// code name and type, default.
 		propRow( prop, index, status ) {
 			const row = document.createElement( 'div' );
+			const mark = document.createElement( 'span' );
+			const body = document.createElement( 'div' );
+			const top = document.createElement( 'div' );
 			const label = document.createElement( 'input' );
+			const meta = document.createElement( 'div' );
 			const key = document.createElement( 'span' );
 			const def = document.createElement( 'input' );
 			const remove = this.iconButton( 'delete', 'Remove this property', () => {
@@ -200,42 +206,56 @@
 				this.render();
 			} );
 			const type = new ds.Dropdown( {
-				className: 'ds-compedit__type',
+				className: 'ds-cv__source',
 				options: ComponentPanel.TYPES,
 				value: prop.type,
 				onChange: ( value ) => {
 					prop.type = value;
+					mark.textContent = ds.ComponentValues.MARKS[ value ] || 'T';
 					this.changed( status );
 				},
 			} );
 
-			row.className = 'ds-compedit__prop';
+			row.className = 'ds-cv__row ds-compedit__prop';
+			mark.className = 'ds-cv__mark';
+			mark.textContent = ds.ComponentValues.MARKS[ prop.type ] || 'T';
+			body.className = 'ds-cv__body';
+			top.className = 'ds-compedit__top';
+			meta.className = 'ds-compedit__meta';
+
 			label.type = 'text';
 			label.className = 'ds-compedit__label';
-			label.placeholder = 'Label, e.g. Price';
+			label.placeholder = 'Name, e.g. Price';
 			label.value = prop.label;
+			label.setAttribute( 'aria-label', 'Property name' );
 			key.className = 'ds-compedit__key';
-			key.textContent = prop.key || '—';
-			key.title = prop.saved ? 'Code name (fixed: copies use it)' : 'Code name (follows the label until saved)';
+			key.textContent = prop.key || 'code_name';
+			key.title = prop.saved ? 'Code name (fixed: copies use it)' : 'Code name (follows the name until saved)';
 			label.addEventListener( 'input', () => {
 				prop.label = label.value;
 
 				if ( ! prop.saved ) {
 					prop.key = label.value.toLowerCase().replace( /[^a-z0-9]+/g, '_' ).replace( /^_+|_+$/g, '' ).replace( /^[^a-z]+/, '' );
-					key.textContent = prop.key || '—';
+					key.textContent = prop.key || 'code_name';
 				}
 
 				this.changed( status );
 			} );
+
 			def.type = 'text';
-			def.placeholder = 'Default';
+			def.className = 'ds-compedit__default';
+			def.placeholder = 'Default (empty)';
 			def.value = prop.default;
+			def.setAttribute( 'aria-label', 'Default value' );
 			def.addEventListener( 'input', () => {
 				prop.default = def.value;
 				this.changed( status );
 			} );
 
-			row.append( label, remove, key, type.el, def );
+			top.append( label, remove );
+			meta.append( key, type.el );
+			body.append( top, meta, def );
+			row.append( mark, body );
 			return row;
 		}
 

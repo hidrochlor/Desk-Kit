@@ -318,9 +318,10 @@
 			this.canvas.reload();
 		}
 
-		// Post types a loop can list: [ { value, label, fields } ].
-		async postTypes() {
-			if ( ! this.typeCache ) {
+		// Post types a loop can list: [ { value, label, fields } ]. fresh: read them again (a type
+		// or its fields may have been made since, in the Content hub or by Claude in the files).
+		async postTypes( fresh = false ) {
+			if ( ! this.typeCache || fresh ) {
 				let types = [];
 
 				try {
@@ -360,7 +361,7 @@
 					const query = entry.attrs.query || {};
 					const match = this.page && this.page.slug ? this.page.slug.match( /^archive-(.+)$/ ) : null;
 					const slug = query.postType || ( query.inherit && match ? match[ 1 ] : 'post' );
-					const type = ( await this.postTypes() ).find( ( item ) => item.value === slug );
+					const type = ( await this.postTypes( true ) ).find( ( item ) => item.value === slug );
 
 					return { label: type ? type.label : slug, fields: type ? type.fields : [] };
 				}
@@ -512,7 +513,7 @@
 				this.propsTarget = null;
 				this.props.show( entry, null, [
 					{
-						title: loop ? 'Values (in a loop over ' + loop.label + ')' : 'Values',
+						title: this.componentTitle( entry.component ) + ' properties',
 						node: ds.ComponentValues.build( this.parts.find( entry.component ), entry.attrs || {}, loop, {
 							onChange: ( props, map ) => this.actions.setComponentValues( entry, props, map ),
 							chooseImage: () => this.chooseImage(),
@@ -542,7 +543,7 @@
 				if ( node && entry.isLoop ) {
 					sections.push( {
 						title: 'Loop',
-						node: ds.LoopSettings.build( node.attrs.query || {}, await this.postTypes(), ds.BlockActions.emptyMessage( text, node ), {
+						node: ds.LoopSettings.build( node.attrs.query || {}, await this.postTypes( true ), ds.BlockActions.emptyMessage( text, node ), {
 							onChange: ( settings ) => this.actions.setLoop( entry, settings ),
 						} ),
 					} );
@@ -890,6 +891,10 @@
 
 			try {
 				const { sig } = await ds.Api.state();
+
+				if ( sig !== this.lastSig ) {
+					this.typeCache = null; // schema files may have changed
+				}
 
 				if ( sig === this.lastSig ) {
 					return;

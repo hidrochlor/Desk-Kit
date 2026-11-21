@@ -126,7 +126,7 @@
 			const mark = el( 'span', 'ds-fieldcard__mark', FieldEditor.mark( field.type ) );
 			const name = el( 'input', 'ds-fieldcard__name' );
 			const key = el( 'span', 'ds-fieldcard__key', field.key );
-			const star = el( 'button', 'ds-fieldcard__star' + ( field.required ? ' is-on' : '' ), '*' );
+			const star = el( 'button', 'ds-fieldcard__star' + ( field.required ? ' is-on' : '' ) );
 			const tabs = el( 'div', 'ds-fieldcard__tabs' );
 			const remove = el( 'button', 'ds-iconbtn ds-fieldcard__remove', '×' );
 
@@ -148,6 +148,9 @@
 			key.title = field.saved ? 'Code key (fixed: saved values are stored under it)' : 'Code key (follows the name until you save)';
 			key.classList.toggle( 'is-fixed', field.saved );
 
+			// Drawn, not the "*" character: a font's asterisk is small and sits high.
+			star.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/></svg>';
+			star.setAttribute( 'aria-label', field.required ? 'Required' : 'Not required' );
 			star.type = 'button';
 			star.title = field.required ? 'Required (marked for editors; WordPress does not enforce it)' : 'Not required';
 			star.addEventListener( 'click', () => {
@@ -160,6 +163,8 @@
 				const tab = el( 'button', 'ds-fieldcard__tab' + ( field.open && field.tab === id ? ' is-active' : '' ), label );
 
 				tab.type = 'button';
+				tab.dataset.tab = id;
+				tab.classList.toggle( 'has-data', FieldEditor.hasData( field, id ) );
 				tab.addEventListener( 'click', () => {
 					field.tab = id;
 					field.open = true;
@@ -232,6 +237,7 @@
 					choices.addEventListener( 'input', () => {
 						field.choices = choices.value.split( '\n' ).map( ( c ) => c.trim() ).filter( Boolean );
 						this.onChange();
+						FieldEditor.markTabs( choices, field );
 					} );
 					body.append( row( 'Choices', 'The values editors can pick from, one per line.', choices ) );
 				} else {
@@ -276,6 +282,7 @@
 			input.addEventListener( 'input', () => {
 				field[ prop ] = input.value === '' ? null : Number( input.value );
 				this.onChange();
+				FieldEditor.markTabs( input, field );
 			} );
 			return input;
 		}
@@ -350,6 +357,28 @@
 		wrap.append( text, control );
 		return wrap;
 	}
+
+	// True when a tab holds settings (a dot on the tab says so, so nothing is hidden behind it).
+	FieldEditor.hasData = ( field, tab ) => {
+		if ( tab === 'advanced' ) {
+			return field.type === 'select' && Boolean( field.choices && field.choices.length );
+		}
+
+		if ( tab === 'validation' ) {
+			return [ 'maxLength', 'min', 'max' ].some( ( key ) => field[ key ] !== null && field[ key ] !== undefined && field[ key ] !== '' && ! ( key === 'maxLength' && ! Number( field[ key ] ) ) );
+		}
+
+		return false;
+	};
+
+	// After typing in a tab: its card's dots follow.
+	FieldEditor.markTabs = ( from, field ) => {
+		const card = from.closest( '.ds-fieldcard' );
+
+		if ( card ) {
+			card.querySelectorAll( '.ds-fieldcard__tab' ).forEach( ( tab ) => tab.classList.toggle( 'has-data', FieldEditor.hasData( field, tab.dataset.tab ) ) );
+		}
+	};
 
 	FieldEditor.el = el;
 	FieldEditor.row = row;

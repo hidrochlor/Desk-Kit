@@ -58,6 +58,7 @@
 			this.fields = null; // FieldEditor of the open type
 			this.showSettings = false;
 			this.editing = null; // the item open in the panel: its id, or 'new'
+			this.autoOpen = true; // open the first item when none is open (off after closing one)
 			this.editor = null; // ItemEditor
 			this.items = [];
 		}
@@ -259,6 +260,7 @@
 			this.tab = 'content';
 			this.showSettings = false;
 			this.editing = null;
+			this.autoOpen = true;
 			await this.load();
 			this.onChanged();
 		}
@@ -303,27 +305,54 @@
 			add.addEventListener( 'click', () => this.edit( type, 'new' ) );
 			head.append( add );
 
-			const split = el( 'div', 'ds-hub__split' + ( this.editing ? ' has-editor' : '' ) );
+			// The list and the details side by side, always: the details panel shows the open item,
+			// or the outline of one (its fields, empty) when none is open.
+			const split = el( 'div', 'ds-hub__split has-editor' );
 			const list = el( 'section', 'ds-hub__card ds-hub__list', 'Loading…' );
 			const panel = el( 'aside', 'ds-itemed' );
 
-			split.append( list );
-
-			if ( this.editing ) {
-				split.append( panel );
-			}
-
+			split.append( list, panel );
 			this.main.replaceChildren( head, split );
+			this.panel = panel;
 			this.loadItems( type, list );
 
 			if ( this.editing === 'new' ) {
 				this.openEditor( type, {}, panel );
 			} else if ( this.editing ) {
-				panel.append( el( 'p', 'ds-note', 'Loading…' ) );
-				ds.Api.contentItem( this.editing )
-					.then( ( item ) => this.openEditor( type, item, panel ) )
-					.catch( ( error ) => panel.replaceChildren( el( 'p', 'ds-note', error.message || 'Could not load the item.' ) ) );
+				this.loadItem( type, this.editing, panel );
+			} else {
+				this.outline( type, panel );
 			}
+		}
+
+		loadItem( type, id, panel ) {
+			panel.replaceChildren( el( 'p', 'ds-note', 'Loading…' ) );
+			ds.Api.contentItem( id )
+				.then( ( item ) => {
+					if ( this.editing === id && panel.isConnected ) {
+						this.openEditor( type, item, panel );
+					}
+				} )
+				.catch( ( error ) => panel.replaceChildren( el( 'p', 'ds-note', error.message || 'Could not load the item.' ) ) );
+		}
+
+		// The details panel with nothing open: the item's fields as an empty outline.
+		outline( type, panel ) {
+			const head = el( 'header', 'ds-itemed__head' );
+			const body = el( 'div', 'ds-itemed__body ds-itemed__body--outline' );
+			const ghost = ( label, hint = '' ) => {
+				const box = el( 'div', 'ds-itemed__ghost' );
+				return ds.FieldEditor.row( label, hint, box );
+			};
+
+			head.append( el( 'span', 'ds-itemed__title', type.singular + ' details' ) );
+			body.append(
+				el( 'p', 'ds-note', this.items && this.items.length ? 'Pick a ' + type.singular.toLowerCase() + ' on the left to edit it.' : 'Press "+ New ' + type.singular.toLowerCase() + '" to add the first one. These are its details:' ),
+				ghost( 'Title' ),
+				ghost( 'Status', 'Only published items show on the site.' ),
+				...type.fields.map( ( field ) => ghost( field.label, field.help || '' ) )
+			);
+			panel.replaceChildren( head, body );
 		}
 
 		edit( type, id ) {
@@ -344,6 +373,7 @@
 				onClose: () => {
 					if ( this.leave() ) {
 						this.editing = null;
+						this.autoOpen = false; // closed on purpose: show the outline, not the first item again
 						this.renderContent();
 					}
 				},
@@ -369,6 +399,12 @@
 			if ( ! data.items.length ) {
 				list.replaceChildren( el( 'p', 'ds-hub__none', 'No ' + type.plural.toLowerCase() + ' yet. Press "+ New ' + type.singular.toLowerCase() + '" to add the first one.' ) );
 				return;
+			}
+
+			// Nothing open yet: open the first item, so its details show without a click.
+			if ( ! this.editing && this.autoOpen && this.panel && this.panel.isConnected ) {
+				this.editing = data.items[ 0 ].id;
+				this.loadItem( type, this.editing, this.panel );
 			}
 
 			const table = el( 'table', 'ds-hub__table' );

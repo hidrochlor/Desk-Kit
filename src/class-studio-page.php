@@ -210,6 +210,7 @@ class Desk_Studio_Page {
 				<section class="ds-side__panel" data-panel="structure">
 					<header class="ds-head"><span id="ds-structure-title">Structure</span></header>
 					<div class="ds-scroll" id="ds-structure"></div>
+					<div class="ds-split ds-split--row ds-split--props" data-split="props" title="Drag to resize"></div>
 					<div class="ds-props" id="ds-props" hidden></div>
 				</section>
 				<section class="ds-side__panel" data-panel="components" hidden>
