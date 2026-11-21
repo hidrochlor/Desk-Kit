@@ -36,6 +36,11 @@
 		// Blocks that hold other blocks freely (a new heading can go inside them).
 		static CONTAINERS = [ 'group', 'column', 'cover' ];
 
+		// A loop's post template: the blocks that repeat once per post (inside the query).
+		static itemOf( loop ) {
+			return loop.children.find( ( child ) => child.block === 'post-template' ) || null;
+		}
+
 		// Every block marker in the text, in order.
 		static tokens( text ) {
 			const pattern = new RegExp( BlockParser.TOKEN.source, 'g' );
@@ -126,6 +131,10 @@
 				cls: classes[ 0 ] || '',
 				line,
 				part: block === 'template-part' ? attrs.slug || '' : '',
+				// A copy of a component (desk/component): the component's name.
+				component: block === 'desk/component' ? String( attrs.name || '' ) : '',
+				// A loop (core/query): repeats its post template once per post.
+				loop: block === 'query',
 				children: [],
 				start: token.start,
 				openEnd: token.end,

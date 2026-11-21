@@ -34,6 +34,25 @@
 			cm.operation( () => {
 				this.marks.forEach( ( mark ) => mark.clear() );
 				this.marks = ds.BlockParser.tokens( text ).map( ( token ) => {
+					const pill = BlockMarkers.pill( token );
+
+					// A block WordPress draws itself has no HTML here: show a small label instead.
+					if ( pill ) {
+						const widget = document.createElement( 'span' );
+
+						widget.className = 'ds-mpill' + ( pill.kind ? ' ds-mpill--' + pill.kind : '' );
+						widget.textContent = pill.text;
+						widget.title = pill.title;
+
+						return cm.markText( cm.posFromIndex( token.start ), cm.posFromIndex( token.end ), {
+							replacedWith: widget,
+							atomic: true,
+							inclusiveLeft: false,
+							inclusiveRight: false,
+							clearWhenEmpty: true,
+						} );
+					}
+
 					const range = BlockMarkers.range( text, token );
 
 					return cm.markText( cm.posFromIndex( range.from ), cm.posFromIndex( range.to ), {
@@ -45,6 +64,43 @@
 					} );
 				} );
 			} );
+		}
+
+		// The name of a component, for its pill. Studio sets this (from the component list).
+		static componentTitle = ( name ) => name;
+
+		// { text, title, kind } for a marker shown as a label, or null for a hidden one.
+		// Blocks WordPress draws itself (a component copy, a part, the loop's repeat, the post's
+		// title or image) have no HTML in the file, so without a label they would be invisible.
+		static pill( token ) {
+			if ( token.closing ) {
+				return null;
+			}
+
+			const block = token.name.replace( /^core\//, '' );
+			const attrs = ds.BlockParser.attrs( token.rawAttrs );
+
+			if ( block === 'desk/component' ) {
+				return { text: '<' + BlockMarkers.componentTitle( attrs.name || '' ) + ' />', title: 'A copy of a component. Its values are in the Selected panel.', kind: 'component' };
+			}
+
+			if ( block === 'template-part' ) {
+				return { text: '<part: ' + ( attrs.slug || '?' ) + ' />', title: 'A part (parts/' + attrs.slug + '.html). Click its row in Structure to edit it.', kind: 'part' };
+			}
+
+			if ( block === 'post-template' ) {
+				return { text: '↻ repeats once per post (<ul>, one <li> each)', title: 'The loop\'s item: what is inside shows once for every post.', kind: 'loop' };
+			}
+
+			if ( block === 'query-no-results' ) {
+				return { text: 'when there are no posts:', title: 'Shown instead of the list when the loop finds nothing.', kind: 'loop' };
+			}
+
+			if ( token.selfClosing ) {
+				return { text: '<' + block + ' />', title: 'WordPress draws this block (' + token.name + ').', kind: '' };
+			}
+
+			return null;
 		}
 
 		// What to hide for a marker. Alone on its line (only spaces around it): the whole line.

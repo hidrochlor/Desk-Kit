@@ -130,6 +130,7 @@ Protection, in order:
 | 6 | Header and footer builder | Header edited in Studio shows on the live site | Partly: header and footer parts, Menu tab (links written into the part, so menus deploy). Builder settings parked; mega menu cancelled |
 | 7 | Templates view | Every template can be seen, made, renamed and edited from Studio | Done: board grouped by post type, real pages (about, contact, privacy, terms), launch into the canvas |
 | 8 | Lean front-end output | The page carries your classes, not `wp-block-*` | Done, always on (Runtime): paragraphs, headings, groups, part wrappers and query loops carry only your classes; pages render pixel-identical |
+| 9 | Components and loops | A piece built once is used many times with its own values, also once per post in a loop | Done: Components panel (make, edit, properties, insert copies), `<loop>` rows (post type, how many, order, empty text), values from post fields, Component block in Gutenberg. The cars archive is a loop of Car Card copies (pixel-identical to before) |
 
 Phase 0 comes first to prove the riskiest link (laptop to Hostinger) before anything else is built.
 

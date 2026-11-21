@@ -39,7 +39,11 @@
 				onName: ( entry, value ) => this.actions.name( entry, value ),
 				onClass: ( entry, value ) => this.actions.setClass( entry, value ),
 				onAutoBem: ( entry ) => this.actions.autoBem( entry ),
+				componentTitle: ( name ) => this.componentTitle( name ),
 			} );
+
+			// Component copies show as <Title /> in the HTML pane.
+			ds.BlockMarkers.componentTitle = ( name ) => this.componentTitle( name );
 
 			// Insert, move, name, class, Auto-BEM and delete. Each saves the files it changed.
 			this.actions = new ds.BlockActions( {
@@ -54,6 +58,8 @@
 					renamePart: ( from, to ) => this.renamePart( from, to ),
 					offerPartDelete: ( name ) => this.offerPartDelete( name ),
 					styles: ( file ) => this.stylesFor( file ),
+					isComponent: ( name ) => this.parts.isComponent( name ),
+					loopType: () => this.loopType(),
 				},
 			} );
 
@@ -86,6 +92,17 @@
 
 			this.tree = new ds.FileTree( root.querySelector( '#ds-tree' ), ( path ) => this.openFile( path ) );
 			this.parts = new ds.PartStore();
+
+			// Components: build once, insert copies, each with its own values.
+			this.componentPanel = new ds.ComponentPanel( root.querySelector( '#ds-components' ), root.querySelector( '#ds-comp-new' ), this.parts, {
+				onEdit: ( component ) => this.openComponent( component ),
+				onInsert: ( name ) => {
+					this.editors.reveal( 'html' );
+					this.actions.insertComponent( name );
+				},
+				onBack: () => this.backToPage(),
+				onChanged: () => this.componentsChanged(),
+			} );
 			this.templates = new ds.TemplateList( root.querySelector( '#ds-templates' ), {
 				parts: this.parts,
 				onOpenTemplate: ( template ) => this.editInStudio( template ),
@@ -98,7 +115,10 @@
 
 			// Content hub: post types and fields. A change reloads the Templates canvas (new templates).
 			this.contentHub = new ds.ContentHub( root.querySelector( '#ds-hub-nav' ), root.querySelector( '#ds-hub-main' ), {
-				onChanged: () => this.templates.load().catch( () => {} ),
+				onChanged: () => {
+					this.typeCache = null;
+					this.templates.load().catch( () => {} );
+				},
 			} );
 
 			this.bindChrome();
@@ -132,6 +152,8 @@
 			] );
 
 			await this.templates.load().catch( failed( this.root.querySelector( '#ds-templates' ) ) );
+			this.componentPanel.render();
+			await this.postTypes(); // a new loop needs them straight away
 
 			// Start on the home template so the Structure panel has something to show.
 			const home = this.templates.find( 'index' ) || this.templates.items[ 0 ];
@@ -152,6 +174,10 @@
 
 			if ( this.source.kind === 'template' && this.page ) {
 				this.structure.showSoon( text, this.page.title );
+			} else if ( this.source.kind === 'part' && this.page && this.page.component === this.source.name ) {
+				// The component being edited: it is the whole tree.
+				this.structure.showSoon( text, this.pageTitle() );
+				this.updateStyleLock();
 			} else if ( this.source.kind === 'part' ) {
 				this.structure.updatePartSoon( this.source.name, text );
 				this.updateStyleLock();
@@ -219,8 +245,128 @@
 
 			this.canvas.navigate( template.preview );
 			this.page = template;
-			this.structure.setTemplate( text, template.title );
+			this.componentPanel.setEditing( '' );
+			this.structure.setTemplate( text, template.title, '' );
 			return true;
+		}
+
+		// ---- Components ----
+
+		componentTitle( name ) {
+			const component = this.parts.find( name );
+			return component && component.title ? component.title : ds.StructureTree.words( name || 'component' );
+		}
+
+		// Edits a component on its own: the canvas shows only it (default values), Structure shows
+		// its tree, the bottom panes its files, the Components panel its name and properties.
+		async openComponent( component ) {
+			if ( ! this.page || ! this.page.component ) {
+				this.lastPage = this.page;
+			}
+
+			const page = {
+				component: component.name,
+				slug: 'component-' + component.name,
+				title: component.title,
+				file: component.files.html,
+				preview: this.config.siteUrl + '&desk-component=' + encodeURIComponent( component.name ),
+			};
+			let text;
+
+			try {
+				text = await this.textOf( page.file );
+			} catch ( error ) {
+				return false;
+			}
+
+			this.picker.clear();
+			this.props.clear();
+			this.page = page;
+			this.canvas.navigate( page.preview );
+			this.structure.setTemplate( text, this.pageTitle(), component.name );
+			await this.openPart( component, undefined, false );
+			this.componentPanel.setEditing( component.name );
+			return true;
+		}
+
+		pageTitle() {
+			return this.page && this.page.component ? 'Component: ' + this.componentTitle( this.page.component ) : this.page ? this.page.title : '';
+		}
+
+		// From a component back to the page that was open before (Home if none).
+		backToPage() {
+			const page = this.lastPage || this.templates.find( 'index' );
+
+			this.lastPage = null;
+			this.componentPanel.setEditing( '' );
+
+			if ( page ) {
+				this.openTemplate( page, false );
+			}
+		}
+
+		// The list or a component's properties changed: names in Structure and pills, and the
+		// canvas (defaults draw the component).
+		componentsChanged() {
+			this.componentPanel.render();
+			this.structure.render();
+
+			if ( this.page && this.page.component ) {
+				this.structure.setTemplate( this.editors.pane( 'html' ).valueOf( this.page.file ) || '', this.pageTitle(), this.page.component );
+			}
+
+			this.canvas.reload();
+		}
+
+		// Post types a loop can list: [ { value, label, fields } ].
+		async postTypes() {
+			if ( ! this.typeCache ) {
+				let types = [];
+
+				try {
+					types = await ds.Api.contentTypes();
+				} catch ( error ) {
+					types = [];
+				}
+
+				this.typeCache = [
+					...types.map( ( type ) => ( { value: type.slug, label: type.plural, fields: type.fields || [] } ) ),
+					{ value: 'post', label: 'Posts', fields: [] },
+					{ value: 'page', label: 'Pages', fields: [] },
+				];
+			}
+
+			return this.typeCache;
+		}
+
+		// A new loop: on archive-x the posts of x (from the address), else the first post type.
+		loopType() {
+			const types = this.typeCache || [];
+			const match = this.page && this.page.slug ? this.page.slug.match( /^archive-(.+)$/ ) : null;
+			const archive = match ? types.find( ( type ) => type.value === match[ 1 ] ) : null;
+			const pick = archive || types[ 0 ] || { value: 'post', label: 'Posts' };
+
+			return { slug: pick.value, label: pick.label, inherit: Boolean( archive ) };
+		}
+
+		// The loop a row is inside (closest), with its post type and that type's fields, or null.
+		async loopAround( key ) {
+			const parts = key.split( '.' );
+
+			for ( let i = parts.length - 1; i > 0; i-- ) {
+				const entry = this.structure.byKey.get( parts.slice( 0, i ).join( '.' ) );
+
+				if ( entry && entry.isLoop ) {
+					const query = entry.attrs.query || {};
+					const match = this.page && this.page.slug ? this.page.slug.match( /^archive-(.+)$/ ) : null;
+					const slug = query.postType || ( query.inherit && match ? match[ 1 ] : 'post' );
+					const type = ( await this.postTypes() ).find( ( item ) => item.value === slug );
+
+					return { label: type ? type.label : slug, fields: type ? type.fields : [] };
+				}
+			}
+
+			return null;
 		}
 
 		// Makes sure the HTML pane shows this file: '' = the page's template, otherwise a part slug.
@@ -269,7 +415,7 @@
 
 		// A new section: its own part (three files) made by the server.
 		async createPart( name ) {
-			await ds.Api.createComponent( name );
+			await ds.Api.createPart( name );
 			await this.parts.load();
 		}
 
@@ -291,7 +437,7 @@
 				}
 			}
 
-			await ds.Api.renameComponent( from, to );
+			await ds.Api.renamePart( from, to );
 
 			if ( part ) {
 				Object.values( part.files ).filter( Boolean ).forEach( ( path ) => ds.EditorPane.forgetAll( path ) );
@@ -311,9 +457,9 @@
 
 		// After an insert, move, rename or delete: redraw Structure and select the result.
 		async afterEdit( file, line ) {
-			if ( file === '' ) {
+			if ( file === '' || ( this.page && this.page.component === file ) ) {
 				window.clearTimeout( this.structure.timer );
-				this.structure.setTemplate( await this.textOf( this.page.file ), this.page.title );
+				this.structure.setTemplate( await this.textOf( this.page.file ), this.pageTitle() );
 			} else {
 				const part = this.parts.find( file );
 
@@ -359,16 +505,92 @@
 				return;
 			}
 
+			// A copy of a component: its values (no HTML of its own here).
+			if ( entry.isComponent ) {
+				const loop = await this.loopAround( key );
+
+				this.propsTarget = null;
+				this.props.show( entry, null, [
+					{
+						title: loop ? 'Values (in a loop over ' + loop.label + ')' : 'Values',
+						node: ds.ComponentValues.build( this.parts.find( entry.component ), entry.attrs || {}, loop, {
+							onChange: ( props, map ) => this.actions.setComponentValues( entry, props, map ),
+							chooseImage: () => this.chooseImage(),
+						} ),
+					},
+				] );
+				return;
+			}
+
 			const target = entry.isPart ? entry.outer : { file: entry.file, line: entry.line };
+			const sections = [];
 			let info = null;
 
 			if ( target && this.pathFor( target.file ) ) {
 				const text = await this.textOf( this.pathFor( target.file ) );
-				info = ds.ElementMarkup.info( text, ds.BlockParser.findLine( ds.BlockParser.parse( text ), target.line ) );
+				const node = ds.BlockParser.findLine( ds.BlockParser.parse( text ), target.line );
+
+				info = ds.ElementMarkup.info( text, node );
+
+				// Text that comes from a component property: the HTML only holds a placeholder.
+				const bound = node && node.attrs.metadata && node.attrs.metadata.bindings ? node.attrs.metadata.bindings : null;
+
+				if ( info && bound && bound.content && bound.content.source === 'desk/prop' ) {
+					info.text = null;
+				}
+
+				if ( node && entry.isLoop ) {
+					sections.push( {
+						title: 'Loop',
+						node: ds.LoopSettings.build( node.attrs.query || {}, await this.postTypes(), ds.BlockActions.emptyMessage( text, node ), {
+							onChange: ( settings ) => this.actions.setLoop( entry, settings ),
+						} ),
+					} );
+				}
+
+				// While editing a component: which property this element shows.
+				const component = this.page && this.page.component === target.file ? this.parts.find( target.file ) : null;
+
+				if ( node && component && ds.PropBinding.supports( node.block ) ) {
+					sections.push( {
+						title: 'Property',
+						node: ds.PropBinding.build( node.block, component.props, node.attrs.metadata && node.attrs.metadata.bindings, {
+							onChange: ( attribute, prop ) => this.actions.setBinding( entry, attribute, prop ),
+							onNew: ( attribute ) => this.newPropFor( entry, info, attribute ),
+						} ),
+					} );
+				}
 			}
 
 			this.propsTarget = target ? { target, select: { file: entry.file, line: entry.line } } : null;
-			this.props.show( entry, info );
+			this.props.show( entry, info, sections );
+		}
+
+		// "+ New property" on an element of the component being edited: a property named after the
+		// element (its Structure name), its current text as the default, then connected.
+		async newPropFor( entry, info, attribute ) {
+			let value = '';
+			let type = 'text';
+
+			if ( info ) {
+				if ( attribute === 'url' ) {
+					value = info.image ? info.image.src : info.link ? info.link.href : '';
+					type = info.image ? 'image' : 'url';
+				} else if ( attribute === 'alt' ) {
+					value = info.image ? info.image.alt : '';
+				} else if ( attribute === 'text' ) {
+					value = info.link ? info.link.text : '';
+				} else {
+					value = ( info.text || '' ).replace( /<[^>]+>/g, '' ).trim();
+				}
+			}
+
+			const label = ( entry.label || entry.title || 'Text' ) + ( attribute === 'alt' ? ' alt' : attribute === 'url' && type === 'url' ? ' link' : '' );
+			const key = await this.componentPanel.addProp( label, value, type );
+
+			if ( key ) {
+				await this.actions.setBinding( entry, attribute, key );
+			}
 		}
 
 		changeElement( changes ) {
@@ -421,7 +643,7 @@
 			}
 
 			try {
-				await ds.Api.deleteComponent( name );
+				await ds.Api.deletePart( name );
 				files.forEach( ( path ) => ds.EditorPane.forgetAll( path ) );
 				this.structure.partCache.delete( name );
 				await this.parts.load();
@@ -550,9 +772,14 @@
 				panel: () => new ds.MenuEditor( part.name, { onSaved: ( path ) => this.afterSave( path ) } ).el,
 			} );
 
+			// The panel must be visible first: the code editor cannot draw while it is hidden.
+			this.showViewEditor( true );
+
 			if ( await this.templateView.show( files ) ) {
 				this.templates.setActive( 'part:' + part.name );
-				this.showViewEditor( true );
+				this.templateView.refresh();
+			} else {
+				this.showViewEditor( false );
 			}
 		}
 
@@ -630,7 +857,7 @@
 				this.canvas.applyLiveCss();
 			} else if ( /\.(scss|css)$/.test( path ) ) {
 				this.canvas.refreshStyles();
-			} else if ( /^themes\/desk-theme\/(parts|templates)\/[^/]+\.html$/.test( path ) ) {
+			} else if ( /^themes\/desk-theme\/(parts|templates|components)\/[^/]+\.html$/.test( path ) ) {
 				this.canvas.update().catch( () => this.canvas.reload() );
 			} else {
 				this.canvas.reload();
@@ -712,7 +939,7 @@
 			}
 
 			try {
-				this.structure.setTemplate( await this.textOf( this.page.file ), this.page.title );
+				this.structure.setTemplate( await this.textOf( this.page.file ), this.pageTitle() );
 				this.structure.forgetParts();
 			} catch ( error ) {
 				// Keep what is shown.

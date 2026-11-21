@@ -51,10 +51,39 @@
 		// ---- Insert ----
 
 		insert( kind ) {
-			return this.run( () => ( kind === 'section' ? this.insertSection() : this.insertBlock( kind ) ) );
+			if ( kind === 'section' ) {
+				return this.run( () => this.insertSection() );
+			}
+
+			if ( kind === 'loop' ) {
+				return this.run( () => this.insertBlock( ( nodes, holder, file, text ) => this.loopSnippet( text, file ) ) );
+			}
+
+			return this.run( () => this.insertBlock( ( nodes, holder ) => ds.BlockInserter.snippet( kind, { level: BlockActions.headingLevel( nodes, holder ) } ) ) );
 		}
 
-		async insertBlock( kind ) {
+		// A copy of a component at the selection (same places as any element).
+		insertComponent( name ) {
+			return this.run( () => {
+				const selected = this.structure.selectedEntry();
+
+				if ( selected && this.where( selected ).file === name ) {
+					this.app.onMessage( 'A component cannot hold a copy of itself.' );
+					return false;
+				}
+
+				return this.insertBlock( () => '<!-- wp:desk/component ' + JSON.stringify( { name } ) + ' /-->' );
+			} );
+		}
+
+		// Inside: a whole section, an empty div, or a loop (its repeated item). Else: right after.
+		where( selected ) {
+			const inside = Boolean( selected.inner ) && ( selected.isTop || selected.count === 0 || selected.isLoop );
+			return { inside, ...( inside ? selected.inner : selected ) };
+		}
+
+		// snippet( nodes, holder, file, text ) -> the block markup to insert.
+		async insertBlock( snippet ) {
 			const selected = this.structure.selectedEntry();
 
 			if ( ! selected ) {
@@ -62,9 +91,7 @@
 				return false;
 			}
 
-			// Inside: a whole section, or an empty div. Everything else: right after the selection.
-			const inside = Boolean( selected.inner ) && ( selected.isTop || selected.count === 0 );
-			const where = inside ? selected.inner : selected;
+			const where = this.where( selected );
 
 			if ( ! ( await this.app.openFile( where.file ) ) ) {
 				return false;
@@ -79,15 +106,202 @@
 				return false;
 			}
 
-			const holder = inside ? target : ds.BlockParser.parentOf( nodes, target );
-			const snippet = ds.BlockInserter.snippet( kind, { level: BlockActions.headingLevel( nodes, holder ) } );
-			const spot = inside ? BlockActions.insideEnd( text, target ) : { at: target.end, gap: true };
+			const holder = where.inside ? target : ds.BlockParser.parentOf( nodes, target );
+			const markup = snippet( nodes, holder, where.file, text );
+			const spot = where.inside ? BlockActions.insideEnd( text, target ) : { at: target.end, gap: true };
 
-			return this.write( where.file, text, [], spot, snippet );
+			return markup ? this.write( where.file, text, [], spot, markup ) : false;
+		}
+
+		// A loop over a post type: WordPress's query loop, with the post title as its first item
+		// (replace it with a component). On that type's archive template it lists the posts
+		// WordPress picked for the address ("inherit"), elsewhere the newest 12.
+		loopSnippet( text, file ) {
+			const type = this.app.loopType( file );
+			const ids = [ ...text.matchAll( /"queryId":(\d+)/g ) ].map( ( match ) => Number( match[ 1 ] ) );
+			const query = { perPage: 12, pages: 0, offset: 0, postType: type.slug, order: 'desc', orderBy: 'date', inherit: type.inherit };
+			const attrs = { queryId: ids.length ? Math.max( ...ids ) + 1 : 1, query, metadata: { name: type.label } };
+
+			return [
+				'<!-- wp:query ' + JSON.stringify( attrs ) + ' -->',
+				'<div class="wp-block-query"><!-- wp:post-template -->',
+				'<!-- wp:post-title {"isLink":true} /-->',
+				'<!-- /wp:post-template --></div>',
+				'<!-- /wp:query -->',
+			].join( '\n' );
+		}
+
+		// ---- Attributes of a block (component copies, loops, property connections) ----
+
+		// Rewrites the hidden marker of a row's block with new attributes (one undo step), saves.
+		// change( attrs ) -> the new attributes.
+		setAttrs( entry, change ) {
+			return this.run( async () => {
+				if ( ! ( await this.app.openFile( entry.file ) ) ) {
+					return false;
+				}
+
+				const text = this.pane().value();
+				const node = ds.BlockParser.findLine( ds.BlockParser.parse( text ), entry.line );
+
+				if ( ! node ) {
+					return false;
+				}
+
+				const marker = ds.BlockSync.marker( node.name, change( { ...node.attrs } ), node.selfClosing );
+
+				if ( marker === text.slice( node.start, node.openEnd ) ) {
+					return false;
+				}
+
+				this.pane().replaceText( text.slice( 0, node.start ) + marker + text.slice( node.openEnd ) );
+				await this.pane().saveFile();
+				this.app.onDone( entry.file, entry.line );
+				return true;
+			} );
+		}
+
+		// A copy's values: props { key: typed value }, map { key: 'post.title' | 'meta.price' }.
+		setComponentValues( entry, props, map ) {
+			const clean = ( object ) => Object.fromEntries( Object.entries( object ).filter( ( [ , value ] ) => value !== '' && value !== undefined && value !== null ) );
+
+			return this.setAttrs( entry, ( attrs ) => {
+				const next = { ...attrs, props: clean( props ), map: clean( map ) };
+
+				[ 'props', 'map' ].forEach( ( key ) => {
+					if ( ! Object.keys( next[ key ] ).length ) {
+						delete next[ key ];
+					}
+				} );
+
+				return next;
+			} );
+		}
+
+		// Connects an element's attribute (content, url, text, alt) to a component property, or
+		// disconnects it (key ''). Stored as Block Bindings, source "desk/prop".
+		setBinding( entry, attribute, key ) {
+			return this.setAttrs( entry, ( attrs ) => {
+				const metadata = { ...( attrs.metadata || {} ) };
+				const bindings = { ...( metadata.bindings || {} ) };
+
+				if ( key ) {
+					bindings[ attribute ] = { source: 'desk/prop', args: { key } };
+				} else {
+					delete bindings[ attribute ];
+				}
+
+				if ( Object.keys( bindings ).length ) {
+					metadata.bindings = bindings;
+				} else {
+					delete metadata.bindings;
+				}
+
+				const next = { ...attrs, metadata };
+
+				if ( ! Object.keys( metadata ).length ) {
+					delete next.metadata;
+				}
+
+				return next;
+			} );
+		}
+
+		// A loop's settings: { postType, inherit, perPage, order, orderBy, empty }. empty: the text
+		// shown when there are no posts ('' = none; WordPress's "no results" block).
+		setLoop( entry, settings ) {
+			return this.run( async () => {
+				if ( ! ( await this.app.openFile( entry.file ) ) ) {
+					return false;
+				}
+
+				let text = this.pane().value();
+				let node = ds.BlockParser.findLine( ds.BlockParser.parse( text ), entry.line );
+
+				if ( ! node ) {
+					return false;
+				}
+
+				const query = { ...( node.attrs.query || {} ) };
+
+				[ 'postType', 'inherit', 'perPage', 'order', 'orderBy' ].forEach( ( key ) => {
+					if ( settings[ key ] !== undefined ) {
+						query[ key ] = settings[ key ];
+					}
+				} );
+
+				text = text.slice( 0, node.start ) + ds.BlockSync.marker( node.name, { ...node.attrs, query }, false ) + text.slice( node.openEnd );
+
+				if ( settings.empty !== undefined ) {
+					node = ds.BlockParser.findLine( ds.BlockParser.parse( text ), entry.line );
+					text = BlockActions.withEmptyMessage( text, node, settings.empty );
+				}
+
+				if ( text === this.pane().value() ) {
+					return false;
+				}
+
+				this.pane().replaceText( text );
+				await this.pane().saveFile();
+				this.app.onDone( entry.file, entry.line );
+				return true;
+			} );
+		}
+
+		// The loop's "no results" block with this text: replaced, added after the item, or removed.
+		static withEmptyMessage( text, loop, message ) {
+			const current = loop.children.find( ( child ) => child.block === 'query-no-results' );
+			const value = String( message || '' ).trim();
+			const block = [
+				'<!-- wp:query-no-results -->',
+				'<!-- wp:paragraph -->',
+				'<p>' + value.replace( /&/g, '&amp;' ).replace( /</g, '&lt;' ) + '</p>',
+				'<!-- /wp:paragraph -->',
+				'<!-- /wp:query-no-results -->',
+			].join( '\n' );
+
+			if ( current ) {
+				if ( value === BlockActions.emptyMessage( text, loop ) ) {
+					return text;
+				}
+
+				if ( ! value ) {
+					return ds.BlockSync.apply( text, [ ds.BlockSync.removal( text, current ) ] );
+				}
+
+				// Only the text of its paragraph changes; the paragraph keeps its class.
+				const inner = text.slice( current.openEnd, current.closeStart );
+				const match = inner.match( /(<p[^>]*>)([\s\S]*?)(<\/p>)/ );
+
+				if ( match ) {
+					const at = current.openEnd + match.index + match[ 1 ].length;
+					return text.slice( 0, at ) + value.replace( /&/g, '&amp;' ).replace( /</g, '&lt;' ) + text.slice( at + match[ 2 ].length );
+				}
+
+				return text.slice( 0, current.start ) + block + text.slice( current.end );
+			}
+
+			const item = ds.BlockParser.itemOf( loop );
+
+			return value && item ? text.slice( 0, item.end ) + '\n\n' + block + text.slice( item.end ) : text;
+		}
+
+		// The text of the loop's "no results" message, or ''.
+		static emptyMessage( text, loop ) {
+			const current = loop.children.find( ( child ) => child.block === 'query-no-results' );
+			const html = current ? text.slice( current.openEnd, current.closeStart ) : '';
+			const match = html.match( /<p[^>]*>([\s\S]*?)<\/p>/ );
+
+			return match ? match[ 1 ].replace( /<[^>]+>/g, '' ).replace( /&lt;/g, '<' ).replace( /&amp;/g, '&' ).trim() : '';
 		}
 
 		// A new part, placed in the template below the selected section (or at the end of <main>).
 		async insertSection() {
+			if ( this.structure.rootFile ) {
+				this.app.onMessage( 'A component cannot hold a section. Use a div.' );
+				return false;
+			}
+
 			const selected = this.structure.selectedEntry();
 			const top = selected ? this.structure.topEntry( selected.key ) : null;
 			// Not a part name, and not a class already on the page (the new part's class is its name).
@@ -345,7 +559,9 @@
 		autoBem( entry ) {
 			return this.run( async () => {
 				const file = entry.isPart ? entry.label : entry.file;
-				const block = BlockActions.slug( entry.isPart ? entry.label : entry.cls || entry.label );
+				// A component's outer element is named after the component when it has no name.
+				const own = entry.isTop && this.app.isComponent( entry.file ) ? entry.file : '';
+				const block = BlockActions.slug( entry.isPart ? entry.label : entry.cls || entry.label || own );
 
 				if ( ! block ) {
 					this.app.onMessage( 'Name the section first: its name becomes the block class.' );

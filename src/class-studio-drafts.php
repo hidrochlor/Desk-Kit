@@ -31,6 +31,22 @@ class Desk_Studio_Drafts {
 		add_filter( 'get_block_template', array( $this, 'swap_template' ), 20 );
 		add_filter( 'get_block_file_template', array( $this, 'swap_template' ), 20 );
 		add_filter( 'render_block_core/template-part', array( $this, 'swap_script' ), 20, 2 );
+		add_filter( 'render_block_desk/component', array( $this, 'swap_script' ), 20, 2 );
+		add_filter( 'desk_component_markup', array( $this, 'swap_component' ), 10, 2 );
+	}
+
+	/**
+	 * A component with unsaved changes (Runtime's Desk_Components reads its markup through this).
+	 */
+	public function swap_component( $markup, $name ) {
+		if ( ! $this->active() ) {
+			return $markup;
+		}
+
+		$drafts = $this->all();
+		$path   = self::THEME . 'components/' . $name . '.html';
+
+		return isset( $drafts[ $path ] ) ? $drafts[ $path ] : $markup;
 	}
 
 	/**
@@ -140,7 +156,8 @@ class Desk_Studio_Drafts {
 	 * and print the unsaved code in its place. An empty draft = no script.
 	 */
 	public function swap_script( $html, $block ) {
-		$slug = sanitize_key( (string) ( $block['attrs']['slug'] ?? '' ) );
+		// A part's slug, or a component's name: both own assets/js/components/{name}.js.
+		$slug = sanitize_key( (string) ( $block['attrs']['slug'] ?? ( $block['attrs']['name'] ?? '' ) ) );
 
 		if ( '' === $slug || '' === trim( $html ) || ! $this->active() ) {
 			return $html;
@@ -178,6 +195,10 @@ class Desk_Studio_Drafts {
 
 		if ( preg_match( '#^' . preg_quote( self::THEME, '#' ) . 'parts/[a-z0-9-]+\.html$#', $path ) ) {
 			return 'part';
+		}
+
+		if ( preg_match( '#^' . preg_quote( self::THEME, '#' ) . 'components/[a-z0-9-]+\.html$#', $path ) ) {
+			return 'component';
 		}
 
 		if ( preg_match( '#^' . preg_quote( self::THEME, '#' ) . 'assets/js/components/[a-z0-9-]+\.js$#', $path ) ) {

@@ -1,8 +1,10 @@
 <?php
 /**
- * Components: one name, three files.
+ * Parts: the sections of a page (hero, services, header, footer). One name, three files.
  *
  *   parts/{name}.html                  markup (a block theme template part)
+ *
+ * Not the reusable components of the Components panel: those are Desk_Studio_Library.
  *   styles/components/_{name}.scss     styles
  *   assets/js/components/{name}.js     script
  */
@@ -11,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class Desk_Studio_Components {
+class Desk_Studio_Parts {
 
 	const THEME = 'themes/desk-theme';
 
@@ -48,7 +50,11 @@ class Desk_Studio_Components {
 			$names[ $name ] = true;
 		}
 
-		$names = array_keys( $names );
+		// Components (components/x.json) share the styles and scripts folders: they are not parts.
+		$names = array_filter(
+			array_keys( $names ),
+			fn( $name ) => ! is_file( WP_CONTENT_DIR . '/' . self::THEME . '/components/' . $name . '.json' )
+		);
 		sort( $names );
 
 		$list = array();
@@ -85,8 +91,12 @@ class Desk_Studio_Components {
 
 		foreach ( $paths as $rel ) {
 			if ( file_exists( WP_CONTENT_DIR . '/' . $rel ) ) {
-				return new WP_Error( 'desk_studio_exists', 'A component with this name already exists.', array( 'status' => 409 ) );
+				return new WP_Error( 'desk_studio_exists', 'A part with this name already exists.', array( 'status' => 409 ) );
 			}
+		}
+
+		if ( file_exists( WP_CONTENT_DIR . '/' . self::THEME . '/components/' . $name . '.json' ) ) {
+			return new WP_Error( 'desk_studio_exists', '"' . $name . '" is already a component.', array( 'status' => 409 ) );
 		}
 
 		// A bare section: no classes, no styles. Build the structure, name the rows, then Auto-BEM

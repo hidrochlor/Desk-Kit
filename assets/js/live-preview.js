@@ -2,7 +2,7 @@
 	'use strict';
 
 	const STYLE = /^themes\/desk-theme\/styles\/(_tokens|components\/_[a-z0-9-]+)\.scss$/;
-	const PAGE = /^themes\/desk-theme\/(templates\/[a-z0-9-]+\.html|parts\/[a-z0-9-]+\.html|assets\/js\/components\/[a-z0-9-]+\.js)$/;
+	const PAGE = /^themes\/desk-theme\/(templates\/[a-z0-9-]+\.html|parts\/[a-z0-9-]+\.html|components\/[a-z0-9-]+\.html|assets\/js\/components\/[a-z0-9-]+\.js)$/;
 
 	// How long to wait after the last key before the canvas catches up (ms).
 	const WAIT = { style: 400, page: 500, script: 1000 };

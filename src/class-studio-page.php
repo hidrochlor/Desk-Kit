@@ -62,7 +62,8 @@ class Desk_Studio_Page {
 		wp_enqueue_media();
 
 		wp_enqueue_style( 'desk-studio-xterm', DESK_STUDIO_URL . 'assets/vendor/xterm/xterm.css', array(), '5.5.0' );
-		wp_enqueue_style( 'desk-studio', DESK_STUDIO_URL . 'assets/studio.css', array( 'code-editor', 'desk-studio-xterm' ), DESK_STUDIO_VERSION );
+		// Version = the file's last change, so an edited file always reaches the browser (no stale cache).
+		wp_enqueue_style( 'desk-studio', DESK_STUDIO_URL . 'assets/studio.css', array( 'code-editor', 'desk-studio-xterm' ), (string) filemtime( DESK_STUDIO_DIR . 'assets/studio.css' ) );
 		wp_enqueue_script( 'desk-studio-xterm', DESK_STUDIO_URL . 'assets/vendor/xterm/xterm.js', array(), '5.5.0', true );
 		wp_enqueue_script( 'desk-studio-xterm-fit', DESK_STUDIO_URL . 'assets/vendor/xterm/addon-fit.js', array( 'desk-studio-xterm' ), '0.10.0', true );
 
@@ -91,11 +92,13 @@ class Desk_Studio_Page {
 			'block-inserter',
 			'element-markup',
 			'block-actions',
+			'selected-extras',
 			'props-panel',
 			'dom-morph',
 			'canvas',
 			'canvas-picker',
 			'live-preview',
+			'component-panel',
 			'side-panels',
 			'view-screens',
 			'watcher',
@@ -119,7 +122,7 @@ class Desk_Studio_Page {
 		}
 
 		foreach ( $scripts as $handle => $script ) {
-			wp_enqueue_script( $handle, DESK_STUDIO_URL . 'assets/js/' . $script[0], $script[1], DESK_STUDIO_VERSION, true );
+			wp_enqueue_script( $handle, DESK_STUDIO_URL . 'assets/js/' . $script[0], $script[1], (string) filemtime( DESK_STUDIO_DIR . 'assets/js/' . $script[0] ), true );
 		}
 
 		wp_add_inline_script( 'desk-studio-api', 'window.DeskStudioConfig = ' . wp_json_encode( $config ) . ';', 'before' );
@@ -164,6 +167,7 @@ class Desk_Studio_Page {
 			'paragraph' => '<path d="M13 4v16M17 4v16M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/>',
 			'image'    => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-9 8"/>',
 			'link'     => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+			'loop'     => '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
 			'save'     => '<path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
 			'database' => '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
 			'deploy'   => '<path d="M7 18.5a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8a4.25 4.25 0 0 1 .7 8.45"/><path d="M12 20.5V12M9 15l3-3 3 3"/>',
@@ -175,7 +179,7 @@ class Desk_Studio_Page {
 	public function render() {
 		$icons = array();
 
-		foreach ( array( 'box', 'folder', 'terminal', 'sliders', 'exit', 'desktop', 'tablet', 'phone', 'reload', 'plus', 'close', 'panels', 'tree', 'layout', 'section', 'div', 'heading', 'paragraph', 'image', 'link', 'save', 'deploy', 'database' ) as $name ) {
+		foreach ( array( 'box', 'folder', 'terminal', 'sliders', 'exit', 'desktop', 'tablet', 'phone', 'reload', 'plus', 'close', 'panels', 'tree', 'layout', 'section', 'div', 'heading', 'paragraph', 'image', 'link', 'loop', 'save', 'deploy', 'database' ) as $name ) {
 			$icons[ $name ] = $this->icon( $name );
 		}
 		?>
@@ -209,10 +213,8 @@ class Desk_Studio_Page {
 					<div class="ds-props" id="ds-props" hidden></div>
 				</section>
 				<section class="ds-side__panel" data-panel="components" hidden>
-					<header class="ds-head"><span>Components</span></header>
-					<div class="ds-scroll">
-						<p class="ds-note">Coming soon: reusable pieces (a heading with intro and link, a loop, a card) that you build once and drop into any section. Each copy keeps its own text.</p>
-					</div>
+					<header class="ds-head"><span>Components</span><button type="button" class="ds-iconbtn" id="ds-comp-new" title="New component"><?php echo $icons['plus']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button></header>
+					<div class="ds-scroll" id="ds-components"></div>
 				</section>
 			</aside>
 			<div class="ds-split ds-split--col" data-split="side"></div>
@@ -247,7 +249,7 @@ class Desk_Studio_Page {
 						<button type="button" class="ds-iconbtn" data-width="390" title="Phone 390"><?php echo $icons['phone']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 					</div>
 					<div class="ds-seg" id="ds-inserts">
-						<?php foreach ( array( 'section', 'div', 'heading', 'paragraph', 'image', 'link' ) as $insert ) : ?>
+						<?php foreach ( array( 'section', 'div', 'heading', 'paragraph', 'image', 'link', 'loop' ) as $insert ) : ?>
 							<button type="button" class="ds-iconbtn" data-insert="<?php echo esc_attr( $insert ); ?>" title="Insert <?php echo esc_attr( $insert ); ?>"><?php echo $icons[ $insert ]; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 						<?php endforeach; ?>
 					</div>

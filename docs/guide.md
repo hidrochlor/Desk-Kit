@@ -66,6 +66,33 @@ The Content icon on the left (database) is where you make the site's content typ
 - **Using a field**: in Gutenberg, select a heading, paragraph, image or button, open Attributes in the block settings, and connect it to the field. The value is typed straight into the block.
 - Everything is saved in the Runtime plugin (`plugins/desk-runtime/schema/`), so it deploys with the site. Deleting a type keeps its posts in the database.
 
+## Components and loops
+
+A **component** is a piece you build once and use many times, each copy with its own values. Example: Car Card.
+
+**Make one:** Components panel (box icon) > **+** > a name. The canvas, Structure and the bottom panes now show only that component. Build it like a section: insert elements, name the rows, Auto-BEM (its outer element gets the component's name as its class), style it.
+
+**Properties** are what each copy can change (a title, a price, an image). In the Components panel, while the component is open: **+ Property**, give it a label and a type (text, long text, link, image, number) and a default. Press **Save**. The code name under the label is fixed once saved.
+
+**Connect an element to a property:** select the element in Structure. The Selected panel shows **Property**: pick which property its text (or link, or image) comes from. **+ New property** makes one from that element (named after its row, its current text as the default) and connects it.
+
+**Use it:** select a place in Structure (a section: the copy goes inside, at the end; anything else: right after it), then press **+** next to the component in the Components panel. The copy is a purple row `<Car Card>`. Select it: the Selected panel shows its **Values**. Type them; empty = the default. Change the component itself and every copy follows.
+
+**Loops:** the loop button in the canvas bar (two arrows) inserts a loop over posts. In Structure it is a purple `<loop>` row; what is inside it repeats once per post (WordPress writes a `<ul>` with one `<li>` per post). Select the loop row to set:
+
+- **Posts of**: which post type.
+- **Use the posts of this address**: on an archive template (archive-cars) keep it on, so /cars/ shows the cars WordPress picked for that address.
+- **How many**, **Order**.
+- **When there are none**: the text shown when there are no posts.
+
+Put a component inside the loop (select the loop row, insert the component). Then each of its values can come from the post: **Title**, **Title, as a link**, **Link**, **Featured image** (and its alt text), **Excerpt**, **Date**, or one of the type's fields (**Field: Price**). A field the post has no value for stays empty (no default). An image with no picture is left out.
+
+**In Gutenberg:** a page body can hold a component too: add the block **Component**, choose one, fill in its values in the block settings. Loops are made in Studio only.
+
+**Files:** `components/{name}.html` (markup), `components/{name}.json` (title and properties), `styles/components/_{name}.scss`, `assets/js/components/{name}.js`. A name is unique across parts and components. The Runtime plugin draws them, so they work on the live site.
+
+**HTML pane:** blocks WordPress draws itself have no HTML in the file. They show as small labels: `<Car Card />`, `↻ repeats once per post`, `when there are no posts:`, `<part: hero />`, `<post-title />`.
+
 ## Settings > Site
 
 Switches for the site itself. They are saved in `plugins/desk-runtime/settings.json`, so they reach the live site with the next deploy.

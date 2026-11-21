@@ -45,5 +45,6 @@ class Desk_Studio_Plugin {
 		$this->services->files()->routes();
 		$this->services->build_api()->routes();
 		$this->services->live_api()->routes();
+		$this->services->library_api()->routes();
 	}
 }

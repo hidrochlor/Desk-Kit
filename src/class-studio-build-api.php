@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Desk_Studio_Build_Api {
 
-	private $components;
+	private $parts;
 	private $compiler;
 	private $design;
 	private $templates;
@@ -17,8 +17,8 @@ class Desk_Studio_Build_Api {
 	private $site_settings;
 	private $helper;
 
-	public function __construct( Desk_Studio_Components $components, Desk_Studio_Compiler $compiler, Desk_Studio_Design $design, Desk_Studio_Templates $templates, Desk_Studio_Selection $selection, Desk_Studio_Site_Settings $site_settings, Desk_Studio_Helper $helper ) {
-		$this->components    = $components;
+	public function __construct( Desk_Studio_Parts $parts, Desk_Studio_Compiler $compiler, Desk_Studio_Design $design, Desk_Studio_Templates $templates, Desk_Studio_Selection $selection, Desk_Studio_Site_Settings $site_settings, Desk_Studio_Helper $helper ) {
+		$this->parts         = $parts;
 		$this->compiler      = $compiler;
 		$this->design        = $design;
 		$this->templates     = $templates;
@@ -34,16 +34,16 @@ class Desk_Studio_Build_Api {
 	public function routes() {
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
-			'/components',
+			'/parts',
 			array(
 				array(
 					'methods'             => 'GET',
-					'callback'            => array( $this, 'list_components' ),
+					'callback'            => array( $this, 'list_parts' ),
 					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
 				),
 				array(
 					'methods'             => 'POST',
-					'callback'            => array( $this, 'create_component' ),
+					'callback'            => array( $this, 'create_part' ),
 					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
 					'args'                => array(
 						'name' => array(
@@ -57,10 +57,10 @@ class Desk_Studio_Build_Api {
 
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
-			'/components/delete',
+			'/parts/delete',
 			array(
 				'methods'             => 'POST',
-				'callback'            => array( $this, 'delete_component' ),
+				'callback'            => array( $this, 'delete_part' ),
 				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
 				'args'                => array(
 					'name' => array(
@@ -73,10 +73,10 @@ class Desk_Studio_Build_Api {
 
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
-			'/components/rename',
+			'/parts/rename',
 			array(
 				'methods'             => 'POST',
-				'callback'            => array( $this, 'rename_component' ),
+				'callback'            => array( $this, 'rename_part' ),
 				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
 				'args'                => array(
 					'from' => array(
@@ -420,13 +420,13 @@ class Desk_Studio_Build_Api {
 		return $this->design->save( $request['colors'], $request['fonts'] );
 	}
 
-	public function list_components() {
-		return $this->components->all();
+	public function list_parts() {
+		return $this->parts->all();
 	}
 
-	public function create_component( WP_REST_Request $request ) {
+	public function create_part( WP_REST_Request $request ) {
 		$name   = (string) $request['name'];
-		$result = $this->components->create( $name );
+		$result = $this->parts->create( $name );
 
 		if ( is_wp_error( $result ) ) {
 			return $result;
@@ -436,7 +436,7 @@ class Desk_Studio_Build_Api {
 
 		return array(
 			'name'    => $name,
-			'files'   => $this->components->paths( $name ),
+			'files'   => $this->parts->paths( $name ),
 			'compile' => $this->compile_report( $compiled ),
 		);
 	}
@@ -444,8 +444,8 @@ class Desk_Studio_Build_Api {
 	/**
 	 * Deletes an unused part's files, then rebuilds main.css without its styles.
 	 */
-	public function delete_component( WP_REST_Request $request ) {
-		$result = $this->components->delete( (string) $request['name'] );
+	public function delete_part( WP_REST_Request $request ) {
+		$result = $this->parts->delete( (string) $request['name'] );
 
 		if ( is_wp_error( $result ) ) {
 			return $result;
@@ -457,9 +457,9 @@ class Desk_Studio_Build_Api {
 		);
 	}
 
-	public function rename_component( WP_REST_Request $request ) {
+	public function rename_part( WP_REST_Request $request ) {
 		$to     = (string) $request['to'];
-		$result = $this->components->rename( (string) $request['from'], $to );
+		$result = $this->parts->rename( (string) $request['from'], $to );
 
 		if ( is_wp_error( $result ) ) {
 			return $result;
@@ -467,7 +467,7 @@ class Desk_Studio_Build_Api {
 
 		return array(
 			'name'    => $to,
-			'files'   => $this->components->paths( $to ),
+			'files'   => $this->parts->paths( $to ),
 			'compile' => $this->compile_report( $this->compiler->compile() ),
 		);
 	}

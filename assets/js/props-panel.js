@@ -30,12 +30,21 @@
 		}
 
 		// entry: the Structure row; info: ElementMarkup.info(), or null.
-		show( entry, info ) {
+		// sections: extra groups first, [ { title, node } ] (a component copy's values, a loop's
+		// settings, which property an element shows).
+		show( entry, info, sections = [] ) {
 			this.el.hidden = false;
 			this.el.replaceChildren( this.head( entry ) );
 
+			sections.forEach( ( section ) => {
+				this.el.append( Object.assign( document.createElement( 'div' ), { className: 'ds-props__section', textContent: section.title } ), section.node );
+			} );
+
 			if ( ! info ) {
-				this.el.append( this.note( 'Nothing to set here: this element has no HTML of its own.' ) );
+				if ( ! sections.length ) {
+					this.el.append( this.note( 'Nothing to set here: this element has no HTML of its own.' ) );
+				}
+
 				return;
 			}
 
@@ -66,9 +75,9 @@
 			const cls = document.createElement( 'span' );
 
 			head.className = 'ds-props__head';
-			title.textContent = 'Selected: <' + entry.tag + '> ' + entry.title;
+			title.textContent = 'Selected: <' + entry.tag + '> ' + ( entry.title || '' );
 			cls.className = 'ds-props__cls';
-			cls.textContent = entry.cls ? '.' + entry.cls : 'no class';
+			cls.textContent = entry.isComponent ? 'component' : entry.isLoop ? 'loop' : entry.cls ? '.' + entry.cls : 'no class';
 			head.append( title, cls );
 			return head;
 		}

@@ -49,14 +49,25 @@
 		// { path: mtime } for many files at once (0 = missing).
 		mtimes: ( paths ) => call( { path: NS + '/mtimes', method: 'POST', data: { paths } } ),
 
-		components: () => call( { path: NS + '/components' } ),
+		// Parts: the sections (parts/x.html), with their files and whether a page uses them.
+		parts: () => call( { path: NS + '/parts' } ),
 
-		createComponent: ( name ) => call( { path: NS + '/components', method: 'POST', data: { name } } ),
+		createPart: ( name ) => call( { path: NS + '/parts', method: 'POST', data: { name } } ),
 
 		// Deletes an unused part's three files (refused while a page uses it).
-		deleteComponent: ( name ) => call( { path: NS + '/components/delete', method: 'POST', data: { name } } ),
+		deletePart: ( name ) => call( { path: NS + '/parts/delete', method: 'POST', data: { name } } ),
 
-		renameComponent: ( from, to ) => call( { path: NS + '/components/rename', method: 'POST', data: { from, to } } ),
+		renamePart: ( from, to ) => call( { path: NS + '/parts/rename', method: 'POST', data: { from, to } } ),
+
+		// The component library: [ { name, kind, title, props, files, used } ].
+		library: () => call( { path: NS + '/library' } ),
+
+		createLibraryItem: ( title ) => call( { path: NS + '/library', method: 'POST', data: { title } } ),
+
+		// props: [ { key, label, type, default } ]
+		saveLibraryItem: ( name, title, props ) => call( { path: NS + '/library/save', method: 'POST', data: { name, title, props } } ),
+
+		deleteLibraryItem: ( name ) => call( { path: NS + '/library/delete', method: 'POST', data: { name } } ),
 
 		templates: () => call( { path: NS + '/templates' } ),
 

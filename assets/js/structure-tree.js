@@ -67,6 +67,7 @@
 			this.partTimer = null;
 			this.dragKey = '';
 			this.editing = null; // { key, mode: 'name' | 'class' }
+			this.rootFile = ''; // the file the shown tree is: '' = the template, or a component's name
 
 			container.tabIndex = 0;
 			container.setAttribute( 'role', 'tree' );
@@ -75,7 +76,10 @@
 		}
 
 		// Sets the page shown: the markup of the open template. Collapsed until the user opens rows.
-		setTemplate( text, name ) {
+		// rootFile: whose markup it is ('' = the template; a component's name when editing one).
+		setTemplate( text, name, rootFile = this.rootFile ) {
+			this.rootFile = rootFile;
+
 			if ( this.name !== name ) {
 				this.open.clear();
 				this.partCache.clear();
@@ -118,7 +122,7 @@
 		// While typing: redraw a moment after the last key.
 		showSoon( text, name ) {
 			window.clearTimeout( this.timer );
-			this.timer = window.setTimeout( () => this.setTemplate( text, name ), 250 );
+			this.timer = window.setTimeout( () => this.setTemplate( text, name, this.rootFile ), 250 );
 		}
 
 		// A part is being typed in: use its new markup for the rows under that part.
@@ -175,7 +179,7 @@
 				walk( view.children, key, view.childPart, depth + 1 );
 			} );
 
-			walk( this.nodes, '', '', 0 );
+			walk( this.nodes, '', this.rootFile, 0 );
 			return list;
 		}
 
@@ -271,7 +275,19 @@
 				const key = prefix === '' ? String( index ) : prefix + '.' + index;
 				i++;
 
-				if ( node.part ) {
+				const own = i;
+
+				if ( node.loop ) {
+					// Inside a loop, WordPress adds a <ul> and one <li> per post: they are no row's
+					// element. The steps after them are the repeated item's own elements.
+					const item = ds.BlockParser.itemOf( node );
+
+					if ( item && i < path.length ) {
+						i += Math.min( 2, path.length - i );
+					}
+
+					list = item && i - own === 2 ? item.children : [];
+				} else if ( node.part ) {
 					if ( StructureTree.HIDDEN_PARTS.includes( node.part ) ) {
 						break;
 					}
@@ -289,7 +305,7 @@
 				}
 
 				if ( this.byKey.has( key ) ) {
-					best = { key, used: i };
+					best = { key, used: node.loop ? own : i };
 				}
 
 				prefix = key;
@@ -301,10 +317,12 @@
 		// A row's place in the page (see resolvePath), or null.
 		pathOf( key ) {
 			const path = [];
+			const steps = key.split( '.' ).map( Number );
 			let list = this.nodes;
 
-			for ( const index of key.split( '.' ).map( Number ) ) {
+			for ( const [ step, index ] of steps.entries() ) {
 				const node = list[ index ];
+				const last = step === steps.length - 1;
 
 				if ( ! node ) {
 					return null;
@@ -312,7 +330,19 @@
 
 				path.push( index );
 
-				if ( node.part ) {
+				// The loop row itself is the query's element: only rows inside it go through the <ul>/<li>.
+				if ( node.loop && last ) {
+					break;
+				}
+
+				if ( node.loop ) {
+					// The loop's <ul> (after any blocks before it that draw an element), its first <li>.
+					const item = ds.BlockParser.itemOf( node );
+					const before = item ? node.children.slice( 0, node.children.indexOf( item ) ).filter( ( child ) => child.block !== 'query-no-results' ).length : 0;
+
+					path.push( before, 0 );
+					list = item ? item.children : [];
+				} else if ( node.part ) {
 					const inside = this.partCache.get( node.part ) || [];
 					const outer = inside.length === 1 ? inside[ 0 ] : null;
 
@@ -341,7 +371,7 @@
 		render() {
 			this.byKey = new Map( this.entries().map( ( item ) => [ item.key, item ] ) );
 
-			const rows = this.rows( this.nodes, '', 0, '' );
+			const rows = this.rows( this.nodes, '', 0, this.rootFile );
 
 			if ( ! rows.length ) {
 				const empty = document.createElement( 'div' );
@@ -381,6 +411,37 @@
 		// A part row stands for the outer element of its part file.
 		describe( node, file ) {
 			const holds = ( block ) => ds.BlockParser.CONTAINERS.includes( block.block );
+
+			// A copy of a component: one purple row. What is inside is edited in the component.
+			if ( node.component ) {
+				const title = this.on.componentTitle ? this.on.componentTitle( node.component ) : StructureTree.words( node.component );
+
+				return {
+					tag: title,
+					label: node.label,
+					children: [],
+					kind: 'component',
+					select: { line: node.line, htmlLine: node.htmlLine, cls: '', partSlug: file },
+					childPart: file,
+					entry: { file, line: node.line, inner: null, tag: title, cls: '', label: node.label, isPart: false, isComponent: true, component: node.component, attrs: node.attrs },
+				};
+			}
+
+			// A loop: its rows are what repeats once per post (the post template's blocks).
+			if ( node.loop ) {
+				const item = ds.BlockParser.itemOf( node );
+				const type = node.attrs.query && node.attrs.query.postType ? node.attrs.query.postType : '';
+
+				return {
+					tag: 'loop',
+					label: node.label || StructureTree.words( type || 'posts' ),
+					children: item ? item.children : [],
+					kind: 'loop',
+					select: { line: node.line, htmlLine: node.htmlLine, cls: node.cls, partSlug: file },
+					childPart: file,
+					entry: { file, line: node.line, inner: item ? { file, line: item.line } : null, tag: 'loop', cls: node.cls, label: node.label, isPart: false, isLoop: true, attrs: node.attrs },
+				};
+			}
 
 			if ( ! node.part ) {
 				return {
@@ -426,7 +487,7 @@
 			const editing = this.editing && this.editing.key === key ? this.editing.mode : '';
 
 			wrap.setAttribute( 'role', 'none' );
-			line.className = 'ds-node' + ( this.active === key ? ' is-active' : '' ) + ( view.isPart ? ' is-part' : '' );
+			line.className = 'ds-node' + ( this.active === key ? ' is-active' : '' ) + ( view.isPart ? ' is-part' : '' ) + ( view.kind ? ' is-' + view.kind : '' );
 			line.dataset.key = key;
 			line.draggable = ! editing;
 			line.setAttribute( 'role', 'treeitem' );
@@ -437,7 +498,7 @@
 			}
 
 			line.style.paddingLeft = 6 + depth * 14 + 'px';
-			line.title = view.select.cls ? '.' + view.select.cls : 'No class yet';
+			line.title = view.kind === 'component' ? 'A copy of the component ' + view.tag + '. Its values are in the Selected panel.' : view.select.cls ? '.' + view.select.cls : 'No class yet';
 
 			const arrow = document.createElement( 'span' );
 			arrow.className = 'ds-node__arrow' + ( expandable ? ( isOpen ? ' is-open' : '' ) : ' is-empty' );
@@ -539,11 +600,11 @@
 			box.className = 'ds-node__tools';
 			button( 'name', item.isPart ? 'Rename the part (F2)' : 'Name (F2)', () => this.startEdit( key, 'name' ) );
 
-			if ( ! item.isPart ) {
+			if ( ! item.isPart && ! item.isComponent ) {
 				button( 'class', item.cls ? 'Change the class' : 'Give it a class', () => this.startEdit( key, 'class' ) );
 			}
 
-			if ( item.isTop ) {
+			if ( item.isTop && ! item.isComponent && ! item.isLoop ) {
 				button( 'bem', 'Auto-BEM: classes from the names inside', () => this.on.onAutoBem( item ) );
 			}
 
@@ -554,7 +615,7 @@
 		startEdit( key, mode ) {
 			const item = this.byKey.get( key );
 
-			if ( ! item || ( mode === 'class' && item.isPart ) ) {
+			if ( ! item || ( mode === 'class' && ( item.isPart || item.isComponent ) ) ) {
 				return;
 			}
 

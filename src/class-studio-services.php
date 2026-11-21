@@ -24,8 +24,8 @@ class Desk_Studio_Services {
 		return $this->once( 'compiler', fn() => new Desk_Studio_Compiler() );
 	}
 
-	public function components() {
-		return $this->once( 'components', fn() => new Desk_Studio_Components() );
+	public function parts() {
+		return $this->once( 'parts', fn() => new Desk_Studio_Parts() );
 	}
 
 	public function templates() {
@@ -56,6 +56,14 @@ class Desk_Studio_Services {
 		return $this->once( 'files', fn() => new Desk_Studio_Files( $this->compiler(), $this->drafts() ) );
 	}
 
+	public function library() {
+		return $this->once( 'library', fn() => new Desk_Studio_Library() );
+	}
+
+	public function library_api() {
+		return $this->once( 'library_api', fn() => new Desk_Studio_Library_Api( $this->library(), $this->compiler() ) );
+	}
+
 	public function live_api() {
 		return $this->once( 'live_api', fn() => new Desk_Studio_Live_Api( $this->drafts(), $this->compiler() ) );
 	}
@@ -63,7 +71,7 @@ class Desk_Studio_Services {
 	public function build_api() {
 		return $this->once(
 			'build_api',
-			fn() => new Desk_Studio_Build_Api( $this->components(), $this->compiler(), $this->design(), $this->templates(), $this->selection(), $this->site_settings(), $this->helper() )
+			fn() => new Desk_Studio_Build_Api( $this->parts(), $this->compiler(), $this->design(), $this->templates(), $this->selection(), $this->site_settings(), $this->helper() )
 		);
 	}
 }
