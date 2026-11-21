@@ -80,8 +80,12 @@ class Desk_Studio_Services {
 		return $this->once( 'deploy', fn() => new Desk_Studio_Deploy( new Desk_Studio_Git(), $this->compiler() ) );
 	}
 
+	public function content_push() {
+		return $this->once( 'content_push', fn() => new Desk_Studio_Content_Push( $this->deploy() ) );
+	}
+
 	public function deploy_api() {
-		return $this->once( 'deploy_api', fn() => new Desk_Studio_Deploy_Api( $this->deploy() ) );
+		return $this->once( 'deploy_api', fn() => new Desk_Studio_Deploy_Api( $this->deploy(), $this->content_push() ) );
 	}
 
 	public function build_api() {

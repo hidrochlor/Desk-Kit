@@ -80,6 +80,8 @@ Studio has its own private repository, `hidrochlor/Desk-Studio`. On disk it sits
 
 **Undo:** go back to the previous version and deploy again.
 
+Built (Phase 2): the cloud icon opens the Deploy panel. **Files** tab: checks (saved, styles, GitHub, PHP syntax, sizes), the changed files, a message, Deploy to staging, then Studio watches staging until the new version shows; Promote to live (type `live`); go back (a new commit that undoes the newest deploy). **Content** tab: sends pages, Content hub items and Media Library entries to the server's WordPress (see section 12).
+
 **Safety:** GitHub login stays on your laptop, never in the project files. Take a Hostinger backup before the first deploy, and run the first deploys on a throwaway test site.
 
 ## 9. What is files and what is content
@@ -99,7 +101,7 @@ A post type is a kind of content: Page, Post, or your own, such as Portfolio. Th
 - **Other templates:** `page.html` for pages, `home.html` for the blog list, `404.html`, and `page-about.html` for one special page.
 - All of these are files. Studio lists them in the file tree, they carry BEM classes, and they deploy.
 
-Open decision: entries you create locally to test do not reach the live site. Either recreate them there, or move them with WordPress's import and export.
+Decided (21 Nov 2026): entries made on the laptop are sent with the content push (Deploy panel > Content). Blog posts, comments and form entries made on the server are never touched.
 
 ## 11. SVG uploads
 
@@ -125,7 +127,7 @@ Protection, in order:
 | --- | --- | --- | --- |
 | 0 | Local WordPress, empty block theme and Runtime plugin, private GitHub repository, Hostinger Git connected to a throwaway test site | A one-line change on your laptop appears on the test site, and its uploads and other plugins are untouched | Done on staging; repeat on live (with a backup first) |
 | 1 | Post types and fields, colors and fonts synced to `theme.json` | A new post type appears in the editor, with its single and archive templates | Done, and grown into the Content hub: make post types, design their fields, fill in items; fields reach blocks through Block Bindings. Nothing site-specific ships with the theme (the old `portfolio` schema was removed) |
-| 2 | Deploy button in Studio (confirm list, push) | One click in Studio sends a change to staging; live only after a second confirm | Not built: the cloud icon in the canvas bar is a placeholder. Next up |
+| 2 | Deploy button in Studio (confirm list, push) | One click in Studio sends a change to staging; live only after a second confirm | Built: Files tab (Git push to staging, arrival check, promote, go back) and Content tab (content push). First files deploy reached the temp staging site; first content push next |
 | 3 | Local helper and embedded Claude terminal with selection note | You can ask Claude to edit a file from inside Studio | Done (Studio starts and stops the helper itself; selection note `.selection.md`) |
 | 4 | Code editors, SCSS compile, class tree, live preview | The canvas follows the editors as you type; Ctrl+S writes the files | Done: live preview of unsaved work with no flash: SCSS swaps in place, HTML is patched in place, scripts reload behind the shown page |
 | 5 | Canvas click-to-select and block markup writer | Clicking an element selects its class and code | Done: click-to-select by position, Structure insert/move/name/delete, Auto-BEM, Selected panel, SCSS suggestions |

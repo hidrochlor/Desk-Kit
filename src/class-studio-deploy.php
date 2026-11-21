@@ -48,22 +48,66 @@ class Desk_Studio_Deploy {
 
 	public function settings() {
 		$saved = get_option( self::OPTION, array() );
+		$saved = is_array( $saved ) ? $saved : array();
+
+		// Addresses saved before site_root() existed (an admin page pasted) still work.
+		foreach ( array( 'stagingUrl', 'liveUrl' ) as $key ) {
+			if ( ! empty( $saved[ $key ] ) ) {
+				$saved[ $key ] = self::site_root( $saved[ $key ] );
+			}
+		}
 
 		return array_merge(
 			array(
-				'stagingUrl' => '',
-				'liveUrl'    => '',
-				'liveOn'     => false,
+				'stagingUrl'  => '',
+				'liveUrl'     => '',
+				'liveOn'      => false,
+				// Content push signs in to the server's WordPress with an Application Password.
+				'stagingUser' => '',
+				'stagingPass' => '',
+				'liveUser'    => '',
+				'livePass'    => '',
 			),
 			is_array( $saved ) ? $saved : array()
 		);
 	}
 
+	/** The settings for the browser: passwords never leave PHP, only whether one is saved. */
+	public function public_settings() {
+		$values = $this->settings();
+
+		foreach ( array( 'staging', 'live' ) as $target ) {
+			$values[ $target . 'PassSet' ] = '' !== $values[ $target . 'Pass' ];
+			unset( $values[ $target . 'Pass' ] );
+		}
+
+		return $values;
+	}
+
 	/**
-	 * @return array|WP_Error The saved settings.
+	 * Empty password fields keep the saved password; "-" removes it.
+	 *
+	 * @return array|WP_Error The saved settings (public view).
 	 */
 	public function save_settings( $input ) {
 		$values = $this->settings();
+
+		foreach ( array( 'stagingUser', 'liveUser' ) as $key ) {
+			if ( isset( $input[ $key ] ) ) {
+				$values[ $key ] = sanitize_user( (string) $input[ $key ] );
+			}
+		}
+
+		foreach ( array( 'stagingPass', 'livePass' ) as $key ) {
+			$pass = isset( $input[ $key ] ) ? trim( (string) $input[ $key ] ) : '';
+
+			if ( '-' === $pass ) {
+				$values[ $key ] = '';
+			} elseif ( '' !== $pass ) {
+				// Application Passwords are shown in groups of four; WordPress accepts them with or without spaces.
+				$values[ $key ] = preg_replace( '/\s+/', '', $pass );
+			}
+		}
 
 		foreach ( array( 'stagingUrl', 'liveUrl' ) as $key ) {
 			if ( isset( $input[ $key ] ) ) {
@@ -91,7 +135,18 @@ class Desk_Studio_Deploy {
 
 		update_option( self::OPTION, $values, false );
 
-		return $values;
+		return $this->public_settings();
+	}
+
+	/**
+	 * The site's own address from whatever was pasted: an admin page, a post, a query or a
+	 * trailing slash are cut off ("…/wp-admin/index.php" -> "…").
+	 */
+	public static function site_root( $url ) {
+		$url = preg_replace( '#[?\#].*$#', '', (string) $url );
+		$url = preg_replace( '#/(wp-admin|wp-login\.php|wp-content|wp-json|wp-includes|index\.php)(/.*)?$#i', '', $url );
+
+		return untrailingslashit( $url );
 	}
 
 	private function clean_url( $url ) {
@@ -105,7 +160,7 @@ class Desk_Studio_Deploy {
 			$url = 'https://' . $url;
 		}
 
-		$url  = untrailingslashit( esc_url_raw( $url ) );
+		$url  = self::site_root( esc_url_raw( $url ) );
 		$host = (string) wp_parse_url( $url, PHP_URL_HOST );
 
 		if ( ! $host || preg_match( '/(^|\.)(local|test|localhost)$/', $host ) ) {
@@ -383,7 +438,7 @@ class Desk_Studio_Deploy {
 		return array(
 			'repo'     => $this->repo(),
 			'branch'   => $branch,
-			'settings' => $settings,
+			'settings' => $this->public_settings(),
 			'checks'   => $checks,
 			'files'    => array_values( $files ),
 			'deleted'  => $deleted,

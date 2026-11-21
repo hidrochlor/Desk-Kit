@@ -135,6 +135,28 @@ Switches for the site itself. They are saved in `plugins/desk-runtime/settings.j
 
 - **Allow SVG uploads (safe SVG)**: administrators can upload SVG files. Every file is cleaned first.
 
+## Deploy (cloud icon, bottom right)
+
+Your site travels in two parts. You set things up once in **Settings > Deploy**:
+- **Staging address:** the site's address, e.g. `https://your-site.hostingersite.com`. Pasting an admin page is fine: Studio keeps only the address.
+- **WordPress user and Application Password** (for content): in that site's WordPress go to Users > Profile > Application Passwords, name it "Desk Studio", press Add and paste it here. Press **Check**: it should say "signed in as" your user.
+- **Live:** tick "Live is set up on Hostinger" only once the live site has its own Git connection (branch `live`).
+
+**Files tab** (theme, Runtime plugin, uploads):
+1. Save your work. Click the cloud icon. Studio checks everything and lists the changed files.
+2. Read the message (filled in for you), then **Deploy to staging**.
+3. Wait for "Hostinger updated staging". Then **View staging site**.
+4. When staging is right: **Promote to live…**, type `live`, **Send to live**.
+- **Go back** (Recent deploys): undoes the newest deploy with a new version and sends it to staging. Live changes only when you promote.
+- Deleted images stay on the server unless you tick "also remove deleted uploads".
+
+**Content tab** (pages, Content hub items, Media Library entries):
+1. Deploy files first, so the server has the newest Runtime and the image files.
+2. Pick Staging or Live. Studio lists what is new or changed since the last send.
+3. **Send N to staging** (for live, type `live` first).
+- Sending again updates the same items; it never makes copies. Blog posts, comments and form entries made on the server are never touched, and nothing is deleted there.
+- Images listed as "not on the server yet" need a files deploy first.
+
 ## Lean page output
 
 Always on (Runtime plugin). The page visitors get carries your classes, not WordPress's: `<p class="hero__text">`, not `<p class="wp-block-paragraph hero__text">`. It covers paragraphs, headings, groups, part wrappers and the query loop (its items become plain `<li>`). Blocks whose look depends on their classes keep them: navigation, buttons, images, quotes, titles, the post list itself. WordPress's layout classes (`is-layout-*`, `wp-container-*`) stay too, because its spacing CSS uses them.

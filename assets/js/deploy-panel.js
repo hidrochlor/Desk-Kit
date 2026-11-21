@@ -71,6 +71,18 @@
 			this.body = root.querySelector( '.ds-deploy__body' );
 			this.foot = root.querySelector( '.ds-deploy__foot' );
 
+			// Files (Git: theme, Runtime, uploads) | Content (pages, items, Media Library entries).
+			this.tab = 'files';
+			this.content = new ds.ContentPush( this );
+			this.tabs = root.querySelectorAll( '[data-deploy-tab]' );
+			this.tabs.forEach( ( tab ) => tab.addEventListener( 'click', () => {
+				if ( ! this.busy && tab.dataset.deployTab !== this.tab ) {
+					this.tab = tab.dataset.deployTab;
+					this.tabs.forEach( ( other ) => other.classList.toggle( 'is-active', other === tab ) );
+					this.load();
+				}
+			} ) );
+
 			button.addEventListener( 'click', () => ( root.hidden ? this.open() : this.close() ) );
 			root.querySelector( '.ds-deploy__close' ).addEventListener( 'click', () => this.close() );
 			document.addEventListener( 'keydown', ( event ) => {
@@ -103,6 +115,12 @@
 			this.stopVerify();
 			this.result = null;
 			this.steps = null;
+
+			if ( this.tab === 'content' ) {
+				this.content.load();
+				return;
+			}
+
 			this.setPill( 'Checking…', '' );
 			this.title.textContent = 'Deploy to staging';
 			this.body.replaceChildren( el( 'p', 'ds-deploy__note', 'Building styles and asking GitHub…' ) );
