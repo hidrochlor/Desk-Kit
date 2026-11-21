@@ -2,6 +2,22 @@
 
 How to use Studio's features. For the design and phases, see `build-plan.md`.
 
+## Live preview: the canvas follows your typing
+
+You don't need Ctrl+S to see a change. The canvas catches up a moment after you stop typing:
+
+| You edit | The canvas | After you stop typing |
+| --- | --- | --- |
+| Styles (SCSS) | swaps the CSS in place, no reload | about 0.4 s |
+| HTML of a part or template | changes in place, no reload | about 0.5 s |
+| Script of a part | reloads behind the scenes | about 1 s |
+
+- **Nothing is written to your files while you type.** The canvas shows the unsaved text. The files change only on **Ctrl+S** (or the save icon), like before. The dot on the save icon still means "unsaved".
+- Nothing flashes. An HTML change is patched into the page you are looking at: only what changed is touched. A script change needs a fresh page, which loads hidden behind the one on show and takes its place at the same scroll once it is ready. Saves, the reload button and switching templates work the same way.
+- A SCSS mistake while typing shows in the Styles pane's status ("SCSS error: ... on line 4"). The canvas keeps the last CSS that worked until you fix it.
+- Only Studio's canvas sees unsaved work. The site in a normal tab, and the live site, show the saved files.
+- Unsaved work you leave behind when you close Studio is not shown the next time you open it. The editors start fresh from the files.
+
 ## Styles pane: suggestions while typing
 
 | You type | You get |
@@ -48,3 +64,16 @@ The Content icon on the left (database) is where you make the site's content typ
 - Field types: text, long text, number, URL, email, image, select, toggle, date.
 - **Using a field**: in Gutenberg, select a heading, paragraph, image or button, open Attributes in the block settings, and connect it to the field. The value is typed straight into the block.
 - Everything is saved in the Runtime plugin (`plugins/desk-runtime/schema/`), so it deploys with the site. Deleting a type keeps its posts in the database.
+
+## Settings > Site
+
+Switches for the site itself. They are saved in `plugins/desk-runtime/settings.json`, so they reach the live site with the next deploy.
+
+- **Allow SVG uploads (safe SVG)**: administrators can upload SVG files. Every file is cleaned first.
+
+## Lean page output
+
+Always on (Runtime plugin). The page visitors get carries your classes, not WordPress's: `<p class="hero__text">`, not `<p class="wp-block-paragraph hero__text">`. It covers paragraphs, headings, groups, part wrappers and the query loop (its items become plain `<li>`). Blocks whose look depends on their classes keep them: navigation, buttons, images, quotes, titles, the post list itself. WordPress's layout classes (`is-layout-*`, `wp-container-*`) stay too, because its spacing CSS uses them.
+
+- Your part and template FILES keep WordPress's block format, `wp-block-group` included. That is WordPress's source format: its editor checks blocks against it. Only what is sent to the browser is lean.
+- Don't write SCSS for `.wp-block-group`, `.wp-block-heading`, `.wp-block-paragraph` or `.wp-block-query`: those classes never reach the page.

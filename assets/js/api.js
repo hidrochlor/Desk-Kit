@@ -106,6 +106,12 @@
 
 		state: () => call( { path: NS + '/state' } ),
 
+		// Live preview: unsaved parts, templates and part scripts for the canvas page ({} clears).
+		saveDrafts: ( files ) => call( { path: NS + '/preview/drafts', method: 'POST', data: { files } } ),
+
+		// Live preview: { css, error } as if the unsaved SCSS files were saved. Writes nothing.
+		previewCss: ( files ) => call( { path: NS + '/preview/css', method: 'POST', data: { files } } ),
+
 		// The Claude helper: status, and start / stop / autostart from Studio.
 		helper: () => call( { path: NS + '/helper' } ),
 

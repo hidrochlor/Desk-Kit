@@ -16,6 +16,24 @@
 			return Promise.all( EditorPane.all.map( ( pane ) => pane.save() ) );
 		}
 
+		// Called with a file's path on every edit, and when a buffer is dropped (live preview).
+		static onEdit = () => {};
+
+		// { path: text } of every buffer with unsaved changes whose path passes test().
+		static drafts( test ) {
+			const out = {};
+
+			EditorPane.all.forEach( ( pane ) => {
+				pane.buffers.forEach( ( buffer, path ) => {
+					if ( buffer.dirty && test( path ) ) {
+						out[ path ] = pane.valueOf( path );
+					}
+				} );
+			} );
+
+			return out;
+		}
+
 		static hasChanges() {
 			return EditorPane.all.some( ( pane ) => [ ...pane.buffers.values() ].some( ( buffer ) => buffer.dirty ) );
 		}
@@ -326,6 +344,7 @@
 		changed() {
 			this.setDirty( true );
 			this.onChange( this.value() );
+			EditorPane.onEdit( this.path );
 		}
 
 		// Empties the pane, for a part that has no file of this kind. Buffers are kept.
@@ -356,6 +375,7 @@
 
 			this.buffers.delete( path );
 			EditorPane.onChanges( EditorPane.hasChanges() );
+			EditorPane.onEdit( path );
 		}
 
 		// Before saving block HTML: copy class/tag changes into the hidden markers and drop blocks

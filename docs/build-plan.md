@@ -119,15 +119,17 @@ Protection, in order:
 
 ## 13. Build order
 
-| Phase | What | Done when | Status (19 Nov 2026) |
+| Phase | What | Done when | Status (21 Nov 2026) |
 | --- | --- | --- | --- |
-| 0 | Local WordPress, empty block theme and Runtime plugin, private GitHub repository, Hostinger Git connected to a throwaway test site | A one-line change on your laptop appears on the test site, and its uploads and other plugins are untouched | Done on staging; repeat on live |
-| 1 | Post types and fields from JSON, colors and fonts synced to `theme.json` | A new post type appears in the editor from a JSON file, with its single and archive templates | Done (sample schema; real `portfolio` schema parked) |
-| 2 | Deploy button (confirm list, push) | One click sends a change live | Not built; deploys are done from VS Code |
-| 3 | Local helper and embedded Claude terminal with selection note | You can ask Claude to edit a file from inside Studio | Done (selection note: `.selection.md`, written on every select) |
-| 4 | Code editors, SCSS compile, class tree, live reload | Saving a file updates the preview | Done |
-| 5 | Canvas click-to-select and block markup writer | Clicking an element selects its class and code | Done: click-to-select by position, Structure insert/move/name/delete, Auto-BEM, SCSS suggestions |
-| 6 | Header and footer builder | Header edited in Studio shows on the live site | Header and footer parts exist; builder settings parked |
+| 0 | Local WordPress, empty block theme and Runtime plugin, private GitHub repository, Hostinger Git connected to a throwaway test site | A one-line change on your laptop appears on the test site, and its uploads and other plugins are untouched | Done on staging; repeat on live (with a backup first) |
+| 1 | Post types and fields, colors and fonts synced to `theme.json` | A new post type appears in the editor, with its single and archive templates | Done, and grown into the Content hub: make post types, design their fields, fill in items; fields reach blocks through Block Bindings. Nothing site-specific ships with the theme (the old `portfolio` schema was removed) |
+| 2 | Deploy button in Studio (confirm list, push) | One click in Studio sends a change to staging; live only after a second confirm | Not built: the cloud icon in the canvas bar is a placeholder. Next up |
+| 3 | Local helper and embedded Claude terminal with selection note | You can ask Claude to edit a file from inside Studio | Done (Studio starts and stops the helper itself; selection note `.selection.md`) |
+| 4 | Code editors, SCSS compile, class tree, live preview | The canvas follows the editors as you type; Ctrl+S writes the files | Done: live preview of unsaved work with no flash: SCSS swaps in place, HTML is patched in place, scripts reload behind the shown page |
+| 5 | Canvas click-to-select and block markup writer | Clicking an element selects its class and code | Done: click-to-select by position, Structure insert/move/name/delete, Auto-BEM, Selected panel, SCSS suggestions |
+| 6 | Header and footer builder | Header edited in Studio shows on the live site | Partly: header and footer parts, Menu tab (links written into the part, so menus deploy). Builder settings parked; mega menu cancelled |
+| 7 | Templates view | Every template can be seen, made, renamed and edited from Studio | Done: board grouped by post type, real pages (about, contact, privacy, terms), launch into the canvas |
+| 8 | Lean front-end output | The page carries your classes, not `wp-block-*` | Done, always on (Runtime): paragraphs, headings, groups, part wrappers and query loops carry only your classes; pages render pixel-identical |
 
 Phase 0 comes first to prove the riskiest link (laptop to Hostinger) before anything else is built.
 

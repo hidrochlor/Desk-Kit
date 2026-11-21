@@ -24,14 +24,22 @@
 		// resolve(path) -> { key, used } or null: the row a place belongs to (used = how many steps
 		// of the place are that row's own element). onPick(key): a row's element was clicked.
 		// onDelete(): Delete or Backspace pressed on the canvas (deletes the selected element).
-		constructor( frame, { resolve, onPick, onDelete } ) {
-			this.frame = frame;
+		// canvas: the Canvas. Its frame is replaced on every reload, so it is always asked for.
+		constructor( canvas, { resolve, onPick, onDelete } ) {
+			this.canvas = canvas;
 			this.resolve = resolve;
 			this.onPick = onPick;
 			this.onDelete = onDelete;
 			this.picked = null; // the place of the selected element
 
-			frame.addEventListener( 'load', () => this.attach() );
+			canvas.onLoad( () => this.attach() );
+
+			// The page changed in place (an HTML edit): outline the selected place again.
+			canvas.onUpdate( () => this.mark( this.picked, false ) );
+		}
+
+		get frame() {
+			return this.canvas.frame;
 		}
 
 		// Outlines the element at a place, e.g. after a Structure row was clicked. null clears.

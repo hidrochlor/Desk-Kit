@@ -65,7 +65,7 @@
 			} );
 
 			// Click-to-select on the canvas: the same as clicking that element's Structure row.
-			this.picker = new ds.CanvasPicker( root.querySelector( '#ds-frame' ), {
+			this.picker = new ds.CanvasPicker( this.canvas, {
 				resolve: ( path ) => this.structure.resolvePath( path ),
 				onDelete: () => this.actions.remove( this.structure.selectedEntry() ),
 				onPick: ( key ) => {
@@ -110,7 +110,13 @@
 					( name === 'templates' ? this.templateView : this.fileView ).refresh();
 				}
 			} );
-			this.canvas.load();
+			// The canvas follows unsaved edits as you type (files change only on Ctrl+S).
+			this.live = new ds.LivePreview( {
+				canvas: this.canvas,
+				onStyleError: ( message ) => this.styleError( message ),
+			} );
+			ds.EditorPane.onEdit = ( path ) => this.live.edited( path );
+			this.live.reset().finally( () => this.canvas.load() );
 			this.start();
 			this.refresh();
 		}
@@ -601,16 +607,32 @@
 
 		// ---- Saving and changes on disk ----
 
+		// A SCSS mistake while typing (live preview), or null when it is fixed. The canvas keeps
+		// the last CSS that compiled.
+		styleError( message ) {
+			const pane = this.editors.pane( 'scss' );
+
+			if ( message ) {
+				pane.setStatus( 'SCSS error: ' + message, true );
+			} else if ( pane.statusEl.textContent.startsWith( 'SCSS error' ) ) {
+				pane.setStatus( '' );
+			}
+		}
+
 		afterSave( path, compile ) {
 			this.watcher.mute();
+			this.live.saved( path );
 
-			if ( ! ( compile && compile.error ) ) {
-				// Style changes swap the stylesheet. Everything else reloads the page.
-				if ( /\.(scss|css)$/.test( path ) ) {
-					this.canvas.refreshStyles();
-				} else {
-					this.canvas.reload();
-				}
+			// Style changes swap the stylesheet. Block HTML is patched into the page in place.
+			// Everything else (scripts, theme.json...) reloads the page, behind the shown one.
+			if ( compile && compile.error ) {
+				this.canvas.applyLiveCss();
+			} else if ( /\.(scss|css)$/.test( path ) ) {
+				this.canvas.refreshStyles();
+			} else if ( /^themes\/desk-theme\/(parts|templates)\/[^/]+\.html$/.test( path ) ) {
+				this.canvas.update().catch( () => this.canvas.reload() );
+			} else {
+				this.canvas.reload();
 			}
 
 			if ( /\.html$/.test( path ) ) {

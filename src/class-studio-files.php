@@ -28,9 +28,11 @@ class Desk_Studio_Files {
 	);
 
 	private $compiler;
+	private $drafts;
 
-	public function __construct( Desk_Studio_Compiler $compiler ) {
+	public function __construct( Desk_Studio_Compiler $compiler, Desk_Studio_Drafts $drafts ) {
 		$this->compiler = $compiler;
+		$this->drafts   = $drafts;
 	}
 
 	public function register() {
@@ -187,6 +189,9 @@ class Desk_Studio_Files {
 		clearstatcache( true, $real );
 
 		$response = array( 'mtime' => filemtime( $real ) );
+
+		// The canvas showed this file's unsaved text until now. The saved file takes over.
+		$this->drafts->forget( (string) $request['path'] );
 
 		// Saving SCSS rebuilds the site stylesheet. A SCSS mistake is reported, not hidden.
 		if ( 'scss' === $this->extension( $real ) ) {

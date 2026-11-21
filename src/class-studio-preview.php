@@ -32,7 +32,10 @@ class Desk_Studio_Preview {
 
 		global $_wp_current_template_content, $_wp_current_template_id;
 
-		$_wp_current_template_content = (string) file_get_contents( $file );
+		// Unsaved changes in Studio win over the file (live preview).
+		$draft = ( new Desk_Studio_Drafts() )->markup( 'wp_template', $slug );
+
+		$_wp_current_template_content = null !== $draft ? $draft : (string) file_get_contents( $file );
 		$_wp_current_template_id      = get_stylesheet() . '//' . $slug;
 
 		return ABSPATH . WPINC . '/template-canvas.php';

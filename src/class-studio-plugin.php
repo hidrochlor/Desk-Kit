@@ -26,6 +26,7 @@ class Desk_Studio_Plugin {
 
 		add_filter( 'show_admin_bar', array( $this, 'hide_toolbar_in_preview' ) );
 		( new Desk_Studio_Preview() )->register();
+		$this->services->drafts()->register(); // only does something on the canvas page
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 
 		if ( is_admin() ) {
@@ -43,5 +44,6 @@ class Desk_Studio_Plugin {
 	public function register_routes() {
 		$this->services->files()->routes();
 		$this->services->build_api()->routes();
+		$this->services->live_api()->routes();
 	}
 }

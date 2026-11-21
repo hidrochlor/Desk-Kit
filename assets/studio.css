@@ -867,6 +867,14 @@ li.CodeMirror-hint-active {
 	background: #fff;
 }
 
+/* A reload loads here, hidden behind the page on show, and replaces it once ready (no flash). */
+.ds-frame.is-behind {
+	position: absolute;
+	inset: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+
 .ds-canvas-grip {
 	position: absolute;
 	top: 50%;

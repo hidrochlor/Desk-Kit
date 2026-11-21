@@ -48,8 +48,16 @@ class Desk_Studio_Services {
 		return $this->once( 'helper', fn() => new Desk_Studio_Helper() );
 	}
 
+	public function drafts() {
+		return $this->once( 'drafts', fn() => new Desk_Studio_Drafts() );
+	}
+
 	public function files() {
-		return $this->once( 'files', fn() => new Desk_Studio_Files( $this->compiler() ) );
+		return $this->once( 'files', fn() => new Desk_Studio_Files( $this->compiler(), $this->drafts() ) );
+	}
+
+	public function live_api() {
+		return $this->once( 'live_api', fn() => new Desk_Studio_Live_Api( $this->drafts(), $this->compiler() ) );
 	}
 
 	public function build_api() {
