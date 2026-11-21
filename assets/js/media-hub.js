@@ -1,0 +1,479 @@
+( function ( ds ) {
+	'use strict';
+
+	const el = ( ...args ) => ds.FieldEditor.el( ...args );
+
+	// Content hub > Media: every image, what it weighs (original vs what the site serves), the
+	// sizes WordPress made, its alt text and where it is used. Converting is the Runtime plugin's
+	// job (so the live site converts its own uploads); this view shows it and starts it.
+	//
+	// Left: filters with counts. Middle: a summary strip and a grid of cards. Right: the selected
+	// image's details, always shown (like the Content tab).
+	class MediaHub {
+		static FILTERS = [
+			[ 'all', 'All images', () => true ],
+			[ 'todo', 'Not optimised', ( image ) => ! image.webp ],
+			[ 'heavy', 'Heavy', ( image, hub ) => image.served > hub.heavy ],
+			[ 'noalt', 'No alt text', ( image ) => ! image.alt.trim() ],
+			[ 'unused', 'Not used', ( image ) => ! image.used.length ],
+		];
+
+		static QUALITIES = [
+			{ value: '60', label: '60 · smallest files' },
+			{ value: '70', label: '70 · small' },
+			{ value: '82', label: '82 · balanced (default)' },
+			{ value: '90', label: '90 · sharpest' },
+		];
+
+		static size( bytes ) {
+			if ( bytes < 1024 ) {
+				return bytes + ' B';
+			}
+
+			return bytes < 1048576 ? ( bytes / 1024 ).toFixed( bytes < 10240 ? 1 : 0 ) + ' KB' : ( bytes / 1048576 ).toFixed( 1 ) + ' MB';
+		}
+
+		static saving( image ) {
+			return image.original > image.served ? Math.round( ( 1 - image.served / image.original ) * 100 ) : 0;
+		}
+
+		static format( mime ) {
+			return ( mime.split( '/' )[ 1 ] || '?' ).replace( 'jpeg', 'jpg' ).toUpperCase();
+		}
+
+		constructor( { chooseUpload } ) {
+			this.chooseUpload = chooseUpload;
+			this.images = [];
+			this.filter = 'all';
+			this.selected = null;
+			this.quality = 82;
+			this.heavy = 153600;
+			this.canConvert = false;
+			this.loaded = false;
+			this.busy = '';
+		}
+
+		async load() {
+			const data = await ds.Api.media();
+
+			this.images = data.images;
+			this.quality = data.quality;
+			this.heavy = data.heavy;
+			this.canConvert = data.canConvert;
+			this.loaded = true;
+
+			if ( ! this.find( this.selected ) ) {
+				this.selected = this.images.length ? this.images[ 0 ].id : null;
+			}
+		}
+
+		find( id ) {
+			return this.images.find( ( image ) => image.id === id ) || null;
+		}
+
+		count( id ) {
+			const test = MediaHub.FILTERS.find( ( filter ) => filter[ 0 ] === id )[ 2 ];
+			return this.images.filter( ( image ) => test( image, this ) ).length;
+		}
+
+		shown() {
+			const test = MediaHub.FILTERS.find( ( filter ) => filter[ 0 ] === this.filter )[ 2 ];
+			return this.images.filter( ( image ) => test( image, this ) );
+		}
+
+		// ---- Left: filters ----
+
+		navNodes( onPick ) {
+			const head = el( 'div', 'ds-view__navhead' );
+
+			head.append( el( 'span', '', 'Images' ) );
+
+			return [
+				head,
+				...MediaHub.FILTERS.map( ( [ id, label ] ) => {
+					const item = el( 'button', 'ds-item ds-media__filter' + ( this.filter === id ? ' is-active' : '' ) );
+					const count = this.count( id );
+
+					item.type = 'button';
+					item.append( el( 'span', '', label ), el( 'span', 'ds-media__count' + ( id !== 'all' && count ? ' is-warn' : '' ), String( count ) ) );
+					item.addEventListener( 'click', () => {
+						this.filter = id;
+						onPick();
+					} );
+					return item;
+				} ),
+				el( 'p', 'ds-note', 'Heavy = over ' + MediaHub.size( this.heavy ) + ' served. New uploads become WebP automatically.' ),
+			];
+		}
+
+		// ---- Middle and right ----
+
+		render( main, rerender ) {
+			this.rerender = rerender;
+
+			if ( ! this.loaded ) {
+				main.replaceChildren( el( 'p', 'ds-note', 'Loading…' ) );
+				return;
+			}
+
+			const head = el( 'header', 'ds-hub__head ds-hub__head--wide' );
+			const title = el( 'div', 'ds-hub__title' );
+			const upload = el( 'button', 'ds-btn ds-btn--primary', '+ Upload' );
+
+			title.append( el( 'span', 'dashicons dashicons-format-image' ), el( 'span', '', 'Media' ) );
+			upload.type = 'button';
+			upload.addEventListener( 'click', async () => {
+				await this.chooseUpload();
+				await this.reload();
+			} );
+			head.append( title, this.qualityPicker(), upload );
+
+			const split = el( 'div', 'ds-hub__split has-editor' );
+			const left = el( 'section', 'ds-media__left' );
+			const panel = el( 'aside', 'ds-itemed ds-media__panel' );
+
+			left.append( this.summary(), this.grid() );
+			split.append( left, panel );
+			main.replaceChildren( head, split );
+			this.details( panel );
+		}
+
+		async reload() {
+			await this.load();
+			this.rerender();
+		}
+
+		// "8 images · originals 4.2 MB → served 0.6 MB · 86% lighter", and what is left to do.
+		summary() {
+			const box = el( 'div', 'ds-media__summary' );
+			const original = this.images.reduce( ( sum, image ) => sum + image.original, 0 );
+			const served = this.images.reduce( ( sum, image ) => sum + image.served, 0 );
+			const todo = this.images.filter( ( image ) => ! image.webp );
+			const stat = ( value, label ) => {
+				const item = el( 'div', 'ds-media__stat' );
+				item.append( el( 'strong', '', value ), el( 'span', '', label ) );
+				return item;
+			};
+
+			box.append(
+				stat( String( this.images.length ), this.images.length === 1 ? 'image' : 'images' ),
+				stat( MediaHub.size( original ), 'originals' ),
+				stat( MediaHub.size( served ), 'served' ),
+				stat( original ? Math.round( ( 1 - served / original ) * 100 ) + '%' : '0%', 'lighter' )
+			);
+
+			if ( todo.length && this.canConvert ) {
+				const button = el( 'button', 'ds-btn ds-btn--primary ds-media__convertall', this.busy || 'Convert ' + todo.length + ' to WebP' );
+
+				button.type = 'button';
+				button.disabled = Boolean( this.busy );
+				button.addEventListener( 'click', () => this.convert( todo.map( ( image ) => image.id ), false ) );
+				box.append( button );
+			}
+
+			return box;
+		}
+
+		qualityPicker() {
+			const wrap = el( 'label', 'ds-media__quality' );
+			const picker = new ds.Dropdown( {
+				className: 'ds-media__qualitydd',
+				options: MediaHub.QUALITIES,
+				value: String( this.quality ),
+				onChange: async ( value ) => {
+					try {
+						const saved = await ds.Api.mediaQuality( Number( value ) );
+
+						this.quality = saved.quality;
+						this.qualityChanged = true;
+						this.rerender();
+					} catch ( error ) {
+						window.alert( error.message || 'Could not save the quality.' );
+					}
+				},
+			} );
+
+			wrap.title = 'How much WebP compresses. Lower = smaller files, a little softer. Saved for the live site too (settings.json).';
+			wrap.append( el( 'span', '', 'WebP quality' ), picker.el );
+			return wrap;
+		}
+
+		grid() {
+			const images = this.shown();
+			const box = el( 'div', 'ds-media__grid' );
+
+			if ( this.qualityChanged && this.images.some( ( image ) => image.converted ) ) {
+				const note = el( 'div', 'ds-media__notice' );
+				const again = el( 'button', 'ds-btn', this.busy || 'Convert all again' );
+
+				again.type = 'button';
+				again.disabled = Boolean( this.busy );
+				again.addEventListener( 'click', () => this.convert( this.images.filter( ( image ) => image.converted ).map( ( image ) => image.id ), true ) );
+				note.append( el( 'span', '', 'Quality is now ' + this.quality + '. New uploads use it; existing images keep theirs until converted again.' ), again );
+				box.append( note );
+			}
+
+			if ( ! this.images.length ) {
+				box.append( el( 'p', 'ds-media__empty', 'No images yet. Press "+ Upload" to add the first ones: they become WebP as they arrive.' ) );
+				return box;
+			}
+
+			if ( ! images.length ) {
+				box.append( el( 'p', 'ds-media__empty', 'Nothing here: every image passes this check.' ) );
+				return box;
+			}
+
+			const cards = el( 'div', 'ds-media__cards' );
+
+			images.forEach( ( image ) => cards.append( this.card( image ) ) );
+			box.append( cards );
+			return box;
+		}
+
+		card( image ) {
+			const card = el( 'button', 'ds-media__card' + ( image.id === this.selected ? ' is-active' : '' ) );
+			const thumb = el( 'div', 'ds-media__thumb' );
+			const img = el( 'img' );
+			const name = el( 'span', 'ds-media__name', image.file );
+			const line = el( 'span', 'ds-media__line' );
+			const saving = MediaHub.saving( image );
+
+			card.type = 'button';
+			img.src = image.thumb;
+			img.alt = '';
+			img.loading = 'lazy';
+			thumb.append( img );
+
+			line.append(
+				el( 'span', 'ds-media__badge' + ( image.webp ? ' is-good' : ' is-warn' ), MediaHub.format( image.mime ) ),
+				el( 'span', 'ds-media__weight' + ( image.served > this.heavy ? ' is-heavy' : '' ), MediaHub.size( image.served ) )
+			);
+
+			if ( saving ) {
+				line.append( el( 'span', 'ds-media__saving', '−' + saving + '%' ) );
+			}
+
+			const flags = el( 'span', 'ds-media__flags' );
+
+			if ( ! image.alt.trim() ) {
+				flags.append( Object.assign( el( 'span', 'ds-media__flag', 'alt' ), { title: 'No alt text in the Media Library' } ) );
+			}
+
+			if ( ! image.used.length ) {
+				flags.append( Object.assign( el( 'span', 'ds-media__flag is-dim', 'unused' ), { title: 'Not used anywhere' } ) );
+			}
+
+			card.append( thumb, name, line, flags );
+			card.title = image.file + ' · ' + image.width + ' × ' + image.height;
+			card.addEventListener( 'click', () => {
+				this.selected = image.id;
+				this.rerender();
+			} );
+			return card;
+		}
+
+		// ---- The selected image ----
+
+		details( panel ) {
+			const image = this.find( this.selected );
+
+			if ( ! image ) {
+				panel.append( el( 'header', 'ds-itemed__head', '' ), el( 'p', 'ds-note', 'Pick an image to see what it weighs and where it is used.' ) );
+				return;
+			}
+
+			const head = el( 'header', 'ds-itemed__head' );
+			const actions = el( 'div', 'ds-itemed__actions' );
+			const body = el( 'div', 'ds-itemed__body ds-media__body' );
+
+			head.append( el( 'span', 'ds-itemed__title', image.file ), actions );
+
+			if ( this.canConvert ) {
+				const convert = el( 'button', 'ds-btn' + ( image.webp ? '' : ' ds-btn--primary' ), image.webp ? 'Convert again' : 'Convert to WebP' );
+
+				convert.type = 'button';
+				convert.disabled = Boolean( this.busy ) || ( image.webp && ! image.converted );
+				convert.title = image.webp ? ( image.converted ? 'Make the WebP again from the original, at quality ' + this.quality : 'Uploaded as WebP: there is no other original' ) : 'Write it and its sizes as WebP (the original is kept)';
+				convert.addEventListener( 'click', () => this.convert( [ image.id ], image.webp ) );
+				actions.append( convert );
+			}
+
+			const preview = el( 'div', 'ds-media__preview' );
+			const img = el( 'img' );
+
+			img.src = image.url;
+			img.alt = image.alt;
+			preview.append( img );
+
+			body.append(
+				preview,
+				el( 'p', 'ds-media__facts', image.width + ' × ' + image.height + ' · ' + MediaHub.format( image.mime ) + ' · uploaded ' + image.date ),
+				this.section( 'Weight', this.weight( image ) ),
+				this.section( 'Sizes WordPress made', this.sizes( image ) ),
+				this.section( 'Alt text', this.altField( image ) ),
+				this.section( 'Used on', this.usedOn( image ) )
+			);
+
+			const links = el( 'div', 'ds-itemed__links' );
+			const edit = el( 'a', '', 'Open in Media Library ↗' );
+
+			edit.href = image.edit;
+			edit.target = '_blank';
+			edit.rel = 'noopener';
+			links.append( edit );
+			body.append( links );
+
+			panel.replaceChildren( head, body );
+		}
+
+		section( title, node ) {
+			const box = el( 'section', 'ds-media__section' );
+			box.append( el( 'h4', 'ds-media__sectiontitle', title ), node );
+			return box;
+		}
+
+		// Two bars: the original upload and what the site serves.
+		weight( image ) {
+			const box = el( 'div', 'ds-media__bars' );
+			const bar = ( label, bytes, cls ) => {
+				const row = el( 'div', 'ds-media__bar ' + cls );
+				const track = el( 'span', 'ds-media__track' );
+				const fill = el( 'span', 'ds-media__fill' );
+
+				fill.style.width = Math.max( 1.5, ( bytes / Math.max( image.original, image.served ) ) * 100 ) + '%';
+				track.append( fill );
+				row.append( el( 'span', 'ds-media__barlabel', label ), track, el( 'span', 'ds-media__barsize', MediaHub.size( bytes ) ) );
+				return row;
+			};
+
+			if ( image.converted ) {
+				box.append(
+					bar( 'Original ' + MediaHub.format( 'x/' + image.originalFile.split( '.' ).pop() ), image.original, 'is-original' ),
+					bar( 'Served WebP', image.served, 'is-served' ),
+					el( 'p', 'ds-media__verdict', MediaHub.saving( image ) + '% lighter. The original is kept in the uploads folder.' )
+				);
+			} else {
+				box.append( bar( 'Served ' + MediaHub.format( image.mime ), image.served, image.webp ? 'is-served' : 'is-original' ) );
+				box.append( el( 'p', 'ds-media__verdict', image.webp ? 'Uploaded as WebP already.' : 'Not converted yet: the site serves this file as it is.' ) );
+			}
+
+			return box;
+		}
+
+		sizes( image ) {
+			const table = el( 'table', 'ds-media__sizes' );
+
+			[ ...image.sizes, { name: 'full', width: image.width, height: image.height, bytes: image.served, mime: image.mime } ].forEach( ( size ) => {
+				const tr = el( 'tr' );
+
+				tr.append(
+					el( 'td', '', size.name.replace( '_', ' ' ) ),
+					el( 'td', 'ds-media__dim', size.width + ' × ' + size.height ),
+					el( 'td', 'ds-media__kb', MediaHub.size( size.bytes ) )
+				);
+				table.append( tr );
+			} );
+
+			const box = el( 'div' );
+			box.append( table, el( 'p', 'ds-props__help', 'The browser picks the smallest size that fills the space (srcset), so phones download the small ones.' ) );
+			return box;
+		}
+
+		altField( image ) {
+			const box = el( 'div' );
+			const input = el( 'input' );
+
+			input.type = 'text';
+			input.value = image.alt;
+			input.placeholder = 'What the image shows';
+			input.addEventListener( 'keydown', ( event ) => {
+				if ( event.key === 'Enter' ) {
+					event.preventDefault();
+					input.blur();
+				}
+			} );
+			input.addEventListener( 'change', async () => {
+				try {
+					const saved = await ds.Api.mediaAlt( image.id, input.value );
+					image.alt = saved.alt;
+					this.rerender();
+				} catch ( error ) {
+					window.alert( error.message || 'Could not save the alt text.' );
+				}
+			} );
+
+			box.append( input, el( 'p', 'ds-props__help', 'Read by screen readers and search engines. This is the image\'s default; an Image block can keep its own (set in the Selected panel).' ) );
+			return box;
+		}
+
+		usedOn( image ) {
+			const box = el( 'div', 'ds-media__used' );
+
+			if ( ! image.used.length ) {
+				const remove = el( 'button', 'ds-btn', 'Delete image' );
+
+				remove.type = 'button';
+				remove.addEventListener( 'click', () => this.remove( image ) );
+				box.append( el( 'p', 'ds-props__help', 'Not used in a template, part, component, page, post, featured image or field.' ), remove );
+				return box;
+			}
+
+			image.used.forEach( ( place ) => {
+				const chip = el( 'span', 'ds-media__place' );
+				chip.append( el( 'span', 'ds-media__kind', place.kind ), document.createTextNode( place.label ) );
+				box.append( chip );
+			} );
+
+			return box;
+		}
+
+		// ---- Actions ----
+
+		// A few at a time (the server converts at most 10 per request).
+		async convert( ids, again ) {
+			if ( this.busy || ! ids.length ) {
+				return;
+			}
+
+			for ( let at = 0; at < ids.length; at += 5 ) {
+				this.busy = 'Converting ' + Math.min( ids.length, at + 5 ) + ' / ' + ids.length + '…';
+				this.rerender();
+
+				try {
+					const result = await ds.Api.mediaConvert( ids.slice( at, at + 5 ), again );
+
+					result.images.forEach( ( fresh ) => {
+						const index = this.images.findIndex( ( image ) => image.id === fresh.id );
+
+						if ( index >= 0 ) {
+							this.images[ index ] = fresh;
+						}
+					} );
+				} catch ( error ) {
+					window.alert( error.message || 'Could not convert.' );
+					break;
+				}
+			}
+
+			this.busy = '';
+			this.qualityChanged = this.qualityChanged && ! again;
+			this.rerender();
+		}
+
+		async remove( image ) {
+			if ( ! window.confirm( 'Delete "' + image.file + '" and all its sizes from the Media Library? This cannot be undone.' ) ) {
+				return;
+			}
+
+			try {
+				await ds.Api.mediaDelete( image.id );
+				this.selected = null;
+				await this.reload();
+			} catch ( error ) {
+				window.alert( error.message || 'Could not delete it.' );
+			}
+		}
+	}
+
+	ds.MediaHub = MediaHub;
+} )( window.DeskStudio );

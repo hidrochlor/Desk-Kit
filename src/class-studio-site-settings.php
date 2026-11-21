@@ -14,7 +14,8 @@ class Desk_Studio_Site_Settings {
 
 	/** Known switches and their defaults. Anything else is ignored. */
 	const DEFAULTS = array(
-		'svgUploads' => false,
+		'svgUploads'   => false,
+		'imageQuality' => 82,
 	);
 
 	private function path() {
@@ -35,7 +36,8 @@ class Desk_Studio_Site_Settings {
 
 		foreach ( self::DEFAULTS as $key => $default ) {
 			if ( is_array( $input ) && array_key_exists( $key, $input ) ) {
-				$values[ $key ] = (bool) $input[ $key ];
+				// Switches are true/false; numbers (image quality) stay numbers, 40-100.
+				$values[ $key ] = is_int( $default ) ? max( 40, min( 100, (int) $input[ $key ] ) ) : (bool) $input[ $key ];
 			}
 		}
 

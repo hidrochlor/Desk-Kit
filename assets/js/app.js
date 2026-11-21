@@ -115,6 +115,7 @@
 
 			// Content hub: post types and fields. A change reloads the Templates canvas (new templates).
 			this.contentHub = new ds.ContentHub( root.querySelector( '#ds-hub-nav' ), root.querySelector( '#ds-hub-main' ), {
+				chooseUpload: () => this.chooseUpload(),
 				onChanged: () => {
 					this.typeCache = null;
 					this.templates.load().catch( () => {} );
@@ -598,6 +599,22 @@
 			if ( this.propsTarget ) {
 				this.actions.updateElement( this.propsTarget.target, this.propsTarget.select, changes );
 			}
+		}
+
+		// WordPress's uploader (Content hub > Media). Resolves when it closes.
+		chooseUpload() {
+			return new Promise( ( resolve ) => {
+				if ( ! window.wp || ! wp.media ) {
+					resolve();
+					return;
+				}
+
+				const frame = wp.media( { title: 'Upload images', library: { type: 'image' }, multiple: true, button: { text: 'Done' } } );
+
+				frame.on( 'close', () => window.setTimeout( resolve, 0 ) );
+				frame.open();
+				frame.content.mode( 'upload' );
+			} );
 		}
 
 		// WordPress's Media Library, for one image. Resolves to { id, url, alt } or null.

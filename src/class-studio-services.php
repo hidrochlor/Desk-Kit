@@ -64,6 +64,10 @@ class Desk_Studio_Services {
 		return $this->once( 'library_api', fn() => new Desk_Studio_Library_Api( $this->library(), $this->compiler() ) );
 	}
 
+	public function media() {
+		return $this->once( 'media', fn() => new Desk_Studio_Media( $this->site_settings() ) );
+	}
+
 	public function live_api() {
 		return $this->once( 'live_api', fn() => new Desk_Studio_Live_Api( $this->drafts(), $this->compiler() ) );
 	}

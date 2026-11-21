@@ -59,6 +59,18 @@
 
 		renamePart: ( from, to ) => call( { path: NS + '/parts/rename', method: 'POST', data: { from, to } } ),
 
+		// Content hub > Media: { images, quality, canConvert, heavy }.
+		media: () => call( { path: NS + '/media' } ),
+
+		// Converts images to WebP (again: make WebP ones once more from their original).
+		mediaConvert: ( ids, again ) => call( { path: NS + '/media/convert', method: 'POST', data: { ids, again } } ),
+
+		mediaAlt: ( id, alt ) => call( { path: NS + '/media/alt', method: 'POST', data: { id, alt } } ),
+
+		mediaDelete: ( id ) => call( { path: NS + '/media/delete', method: 'POST', data: { id } } ),
+
+		mediaQuality: ( quality ) => call( { path: NS + '/media/quality', method: 'POST', data: { quality } } ),
+
 		// The component library: [ { name, kind, title, props, files, used } ].
 		library: () => call( { path: NS + '/library' } ),
 

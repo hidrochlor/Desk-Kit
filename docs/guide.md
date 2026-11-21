@@ -93,6 +93,19 @@ Put a component inside the loop (select the loop row, insert the component). The
 
 **HTML pane:** blocks WordPress draws itself have no HTML in the file. They show as small labels: `<Car Card />`, `↻ repeats once per post`, `when there are no posts:`, `<part: hero />`, `<post-title />`.
 
+## Media (Content hub > Media)
+
+Every image in the Media Library, and what it costs the page.
+
+- **Left:** filters with counts. **Not optimised** (still PNG or JPEG), **Heavy** (over 150 KB served), **No alt text**, **Not used**.
+- **Middle:** totals (originals vs what the site serves, % lighter) and a card per image: format (WEBP green, PNG/JPG amber), size served, saving.
+- **Right:** the selected image. Original vs served weight, every size WordPress made (the browser picks the smallest that fits), alt text (type it, it saves when you leave the box), and **Used on**: which part, template, component, page, post, featured image or field shows it. **Delete** appears only when nothing uses it.
+- **Convert to WebP** / **Convert again**. New uploads become WebP by themselves (the original file is kept in the uploads folder). Older images also convert a few at a time while you use the WordPress dashboard, on every site, the live one too.
+- **WebP quality** (top): 82 is balanced. Lower = smaller files, a little softer. It is saved for the live site too. Existing images keep their quality until you press **Convert all again**.
+- **+ Upload** opens WordPress's uploader.
+
+Images further down a page load only when the visitor scrolls near them (lazy loading). Images in the first section under the header load straight away.
+
 ## Settings > Site
 
 Switches for the site itself. They are saved in `plugins/desk-runtime/settings.json`, so they reach the live site with the next deploy.

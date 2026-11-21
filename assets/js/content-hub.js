@@ -11,6 +11,7 @@
 	//   (+ New item, edit, duplicate, delete); editing opens a panel with the title, status and all
 	//   of the type's fields. "Settings" shows the type's own settings instead.
 	// - Fields tab: pick a type, its fields on the left (+ adds one), the field cards on the right.
+	// - Media tab: every image, its weight before and after WebP, where it is used (MediaHub).
 	class ContentHub {
 		static ICONS = [
 			[ 'dashicons-admin-post', 'Pin' ],
@@ -47,7 +48,8 @@
 		};
 
 		// onChanged(): types or templates changed (the Templates canvas reloads).
-		constructor( nav, main, { onChanged } ) {
+		// chooseUpload(): WordPress's uploader; resolves when it closes.
+		constructor( nav, main, { onChanged, chooseUpload } ) {
 			this.nav = nav;
 			this.main = main;
 			this.onChanged = onChanged;
@@ -61,6 +63,7 @@
 			this.autoOpen = true; // open the first item when none is open (off after closing one)
 			this.editor = null; // ItemEditor
 			this.items = [];
+			this.media = new ds.MediaHub( { chooseUpload } );
 		}
 
 		find( slug ) {
@@ -115,13 +118,19 @@
 				this.tab = tab;
 				this.editing = null;
 				this.render();
+
+				if ( tab === 'media' ) {
+					this.media.load().then( () => this.render() ).catch( ( error ) => this.main.replaceChildren( el( 'p', 'ds-note', error.message || 'Could not load the images.' ) ) );
+				}
 			}
 		}
 
 		render() {
 			this.renderNav();
 
-			if ( this.tab === 'fields' ) {
+			if ( this.tab === 'media' ) {
+				this.media.render( this.main, () => this.render() );
+			} else if ( this.tab === 'fields' ) {
 				this.renderFields();
 			} else {
 				this.renderContent();
@@ -133,7 +142,7 @@
 		renderNav() {
 			const tabs = el( 'div', 'ds-hub__tabs' );
 
-			[ [ 'content', 'Content' ], [ 'fields', 'Fields' ] ].forEach( ( [ id, label ] ) => {
+			[ [ 'content', 'Content' ], [ 'fields', 'Fields' ], [ 'media', 'Media' ] ].forEach( ( [ id, label ] ) => {
 				const button = el( 'button', 'ds-hub__tab' + ( this.tab === id ? ' is-active' : '' ), label );
 
 				button.type = 'button';
@@ -143,7 +152,9 @@
 
 			const parts = [ tabs ];
 
-			if ( this.tab === 'content' ) {
+			if ( this.tab === 'media' ) {
+				parts.push( ...( this.media.loaded ? this.media.navNodes( () => this.render() ) : [] ) );
+			} else if ( this.tab === 'content' ) {
 				const head = this.navHead( 'Content types', 'New content type' );
 
 				new ds.NewDialog( head.querySelector( 'button' ), {

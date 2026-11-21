@@ -84,6 +84,7 @@ class Desk_Studio_Page {
 			'dropdown',
 			'field-editor',
 			'item-editor',
+			'media-hub',
 			'content-hub',
 			'menu-editor',
 			'editor-pane',
