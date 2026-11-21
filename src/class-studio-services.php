@@ -76,6 +76,14 @@ class Desk_Studio_Services {
 		return $this->once( 'live_api', fn() => new Desk_Studio_Live_Api( $this->drafts(), $this->compiler() ) );
 	}
 
+	public function deploy() {
+		return $this->once( 'deploy', fn() => new Desk_Studio_Deploy( new Desk_Studio_Git(), $this->compiler() ) );
+	}
+
+	public function deploy_api() {
+		return $this->once( 'deploy_api', fn() => new Desk_Studio_Deploy_Api( $this->deploy() ) );
+	}
+
 	public function build_api() {
 		return $this->once(
 			'build_api',

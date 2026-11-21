@@ -1054,12 +1054,13 @@
 			);
 			const site = new ds.SiteSettings( root.querySelector( '#ds-site' ) );
 			const claude = new ds.ClaudeSettings( root.querySelector( '#ds-claude-settings' ), terminal );
-			const panels = { site, claude };
+			const deploySettings = new ds.DeploySettings( root.querySelector( '#ds-deploy-settings' ) );
+			const panels = { site, claude, deploy: deploySettings };
 			const closeSettings = () => {
 				modal.hidden = true;
 			};
 
-			// Settings tabs: Site, Claude. (Design has its own view on the rail.)
+			// Settings tabs: Site, Deploy, Claude. (Design has its own view on the rail.)
 			const showTab = ( name ) => {
 				modal.querySelectorAll( '[data-settings-tab]' ).forEach( ( tab ) => tab.classList.toggle( 'is-active', tab.dataset.settingsTab === name ) );
 				modal.querySelectorAll( '[data-settings-panel]' ).forEach( ( panel ) => {
@@ -1075,6 +1076,31 @@
 				showTab( 'site' );
 			} );
 			root.querySelector( '#ds-close-settings' ).addEventListener( 'click', closeSettings );
+
+			// The cloud icon: review, send to staging, promote to live.
+			this.deployPanel = new ds.DeployPanel( root.querySelector( '#ds-deploy-panel' ), root.querySelector( '#ds-deploy' ), {
+				unsaved: () => {
+					const open = [];
+
+					if ( ds.EditorPane.hasChanges() ) {
+						open.push( 'code panes' );
+					}
+
+					if ( this.designView.dirty ) {
+						open.push( 'Design view' );
+					}
+
+					if ( this.componentPanel.dirty ) {
+						open.push( 'component properties' );
+					}
+
+					return open.length ? 'Unsaved changes in the ' + open.join( ', ' ) + '. Save them first (Ctrl+S).' : '';
+				},
+				openSettings: () => {
+					modal.hidden = false;
+					showTab( 'deploy' );
+				},
+			} );
 			modal.addEventListener( 'pointerdown', ( event ) => {
 				if ( event.target === modal ) {
 					closeSettings();

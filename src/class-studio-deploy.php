@@ -1,0 +1,820 @@
+<?php
+/**
+ * Deploy: sends the site repository (wp-content: theme, Runtime plugin, uploads) to GitHub.
+ * Hostinger copies `main` into the staging site and `live` into the live site by itself.
+ * Studio never signs in to Hostinger; it only pushes, then reads a small file on the site to see
+ * that the new version arrived.
+ *
+ * - Every deploy writes plugins/desk-runtime/deploy.json ({id, time}) and commits it with the
+ *   changes. The deploys are the commits that changed that file, so the history needs no
+ *   database, and "did it arrive?" is: does the site's deploy.json show this id?
+ * - Promote moves `live` forward to the version on staging (never a new build, never a force
+ *   push: git refuses anything that is not a step forward).
+ * - Go back undoes one deploy with a new commit, then deploys that to staging. History is never
+ *   rewritten. Uploads are left alone when going back.
+ * - Deleted uploads stay on the server unless that deploy says to remove them: their deletion is
+ *   left out of the commit.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class Desk_Studio_Deploy {
+
+	const OPTION     = 'desk_studio_deploy';
+	const MARK       = 'plugins/desk-runtime/deploy.json';
+	const LIVE       = 'live';
+	const WARN_BYTES = 26214400; // 25 MB: said before sending.
+	const MAX_BYTES  = 99614720; // 95 MB: GitHub refuses files over 100 MB.
+
+	/** Top folder -> group key and label, in the order they are listed. */
+	const GROUPS = array(
+		'themes/desk-theme/'    => array( 'theme', 'Theme' ),
+		'plugins/desk-runtime/' => array( 'runtime', 'Runtime plugin' ),
+		'uploads/'              => array( 'uploads', 'Uploads' ),
+	);
+
+	private $git;
+	private $compiler;
+	private $branch;
+
+	public function __construct( Desk_Studio_Git $git, Desk_Studio_Compiler $compiler ) {
+		$this->git      = $git;
+		$this->compiler = $compiler;
+	}
+
+	// ---- Settings (this laptop only: a WordPress option, not a file in the repo) ----
+
+	public function settings() {
+		$saved = get_option( self::OPTION, array() );
+
+		return array_merge(
+			array(
+				'stagingUrl' => '',
+				'liveUrl'    => '',
+				'liveOn'     => false,
+			),
+			is_array( $saved ) ? $saved : array()
+		);
+	}
+
+	/**
+	 * @return array|WP_Error The saved settings.
+	 */
+	public function save_settings( $input ) {
+		$values = $this->settings();
+
+		foreach ( array( 'stagingUrl', 'liveUrl' ) as $key ) {
+			if ( isset( $input[ $key ] ) ) {
+				$url = $this->clean_url( (string) $input[ $key ] );
+
+				if ( is_wp_error( $url ) ) {
+					return $url;
+				}
+
+				$values[ $key ] = $url;
+			}
+		}
+
+		if ( isset( $input['liveOn'] ) ) {
+			$values['liveOn'] = (bool) $input['liveOn'];
+		}
+
+		if ( $values['liveOn'] && ! $values['liveUrl'] ) {
+			return new WP_Error( 'desk_deploy', 'Enter the live site address first.', array( 'status' => 400 ) );
+		}
+
+		if ( $values['liveUrl'] && $values['liveUrl'] === $values['stagingUrl'] ) {
+			return new WP_Error( 'desk_deploy', 'Staging and live need different addresses.', array( 'status' => 400 ) );
+		}
+
+		update_option( self::OPTION, $values, false );
+
+		return $values;
+	}
+
+	private function clean_url( $url ) {
+		$url = trim( $url );
+
+		if ( '' === $url ) {
+			return '';
+		}
+
+		if ( ! preg_match( '#^https?://#i', $url ) ) {
+			$url = 'https://' . $url;
+		}
+
+		$url  = untrailingslashit( esc_url_raw( $url ) );
+		$host = (string) wp_parse_url( $url, PHP_URL_HOST );
+
+		if ( ! $host || preg_match( '/(^|\.)(local|test|localhost)$/', $host ) ) {
+			return new WP_Error( 'desk_deploy', 'That is not an address on the internet: ' . $url, array( 'status' => 400 ) );
+		}
+
+		return $url;
+	}
+
+	// ---- What is where ----
+
+	/** The repository on GitHub, as owner/name. */
+	public function repo() {
+		$url = trim( (string) $this->git->run( array( 'remote', 'get-url', 'origin' ) )['out'] );
+
+		return preg_match( '#github\.com[:/]([^/]+/[^/]+?)(\.git)?$#', $url, $match ) ? $match[1] : $url;
+	}
+
+	public function branch() {
+		if ( null === $this->branch ) {
+			$this->branch = trim( (string) $this->git->run( array( 'rev-parse', '--abbrev-ref', 'HEAD' ) )['out'] );
+		}
+
+		return $this->branch;
+	}
+
+	/** Settings > Deploy "Check connection": can this laptop reach the repository on GitHub? */
+	public function check_github() {
+		$result = $this->git->run( array( 'ls-remote', '--heads', 'origin' ), 30 );
+
+		if ( 0 !== $result['code'] ) {
+			return new WP_Error( 'desk_deploy', 'GitHub did not answer: ' . trim( $result['err'] ), array( 'status' => 502 ) );
+		}
+
+		return array(
+			'repo'   => $this->repo(),
+			'branch' => $this->branch(),
+			'live'   => false !== strpos( $result['out'], 'refs/heads/' . self::LIVE ),
+		);
+	}
+
+	/**
+	 * Reads deploy.json on a site (staging or live).
+	 *
+	 * @return array { reached: bool, id, time, error, expected, match }
+	 */
+	public function check( $target ) {
+		$settings = $this->settings();
+		$url      = 'live' === $target ? $settings['liveUrl'] : $settings['stagingUrl'];
+		$ref      = 'live' === $target ? 'origin/' . self::LIVE : 'origin/' . $this->branch();
+		$expected = $this->mark_at( $ref );
+		$found    = $url ? $this->read_mark( $url ) : array( 'error' => 'No address set.' );
+
+		return array(
+			'target'   => $target,
+			'url'      => $url,
+			'reached'  => empty( $found['error'] ),
+			'id'       => $found['id'] ?? '',
+			'time'     => $found['time'] ?? '',
+			'error'    => $found['error'] ?? '',
+			'expected' => $expected['id'] ?? '',
+			'match'    => ! empty( $found['id'] ) && ! empty( $expected['id'] ) && $found['id'] === $expected['id'],
+		);
+	}
+
+	/** Settings > Deploy "Check": does the address answer, and has a Studio deploy reached it? */
+	public function check_site( $url ) {
+		$url = $this->clean_url( (string) $url );
+
+		if ( is_wp_error( $url ) || ! $url ) {
+			return is_wp_error( $url ) ? $url : new WP_Error( 'desk_deploy', 'Enter an address.', array( 'status' => 400 ) );
+		}
+
+		$response = wp_remote_get( $url . '/', array( 'timeout' => 12, 'redirection' => 3 ) );
+
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'desk_deploy', 'The site did not answer: ' . $response->get_error_message(), array( 'status' => 502 ) );
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$mark = $this->read_mark( $url );
+
+		return array(
+			'code'     => $code,
+			'answers'  => $code >= 200 && $code < 400,
+			'deployed' => empty( $mark['error'] ) ? $mark : null,
+		);
+	}
+
+	private function read_mark( $url ) {
+		$response = wp_remote_get(
+			$url . '/wp-content/' . self::MARK . '?ds=' . time(),
+			array(
+				'timeout' => 10,
+				'headers' => array( 'Cache-Control' => 'no-cache' ),
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return array( 'error' => $response->get_error_message() );
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+
+		if ( 200 !== $code || ! is_array( $data ) || empty( $data['id'] ) ) {
+			return array( 'error' => 404 === $code ? 'No Studio deploy has reached it yet.' : 'Answered ' . $code . '.' );
+		}
+
+		return array(
+			'id'   => (string) $data['id'],
+			'time' => (string) ( $data['time'] ?? '' ),
+		);
+	}
+
+	/** deploy.json as it is in a commit or branch. */
+	private function mark_at( $ref ) {
+		$result = $this->git->run( array( 'show', $ref . ':' . self::MARK ) );
+		$data   = 0 === $result['code'] ? json_decode( $result['out'], true ) : null;
+
+		return is_array( $data ) ? $data : array();
+	}
+
+	private function ref_exists( $ref ) {
+		return 0 === $this->git->run( array( 'rev-parse', '--verify', '--quiet', $ref ) )['code'];
+	}
+
+	// ---- Review: what the next deploy sends, and whether it can go ----
+
+	/** Files that differ from the last commit, grouped. Deleted uploads are listed on their own. */
+	public function changes() {
+		$out = $this->git->must( array( 'status', '--porcelain=v1', '-z', '--untracked-files=all' ) );
+
+		if ( is_wp_error( $out ) ) {
+			return $out;
+		}
+
+		$items = explode( "\0", rtrim( $out, "\0" ) );
+		$files = array();
+		$count = count( $items );
+
+		for ( $i = 0; $i < $count; $i++ ) {
+			$entry = $items[ $i ];
+
+			if ( strlen( $entry ) < 4 ) {
+				continue;
+			}
+
+			$xy   = substr( $entry, 0, 2 );
+			$path = substr( $entry, 3 );
+
+			// A rename or copy: the old name follows as the next item.
+			if ( 'R' === $xy[0] || 'C' === $xy[0] ) {
+				$i++;
+			}
+
+			// Studio writes this file itself on every deploy.
+			if ( self::MARK === $path ) {
+				continue;
+			}
+
+			if ( '??' === $xy ) {
+				$state = 'A';
+			} elseif ( false !== strpos( $xy, 'D' ) ) {
+				$state = 'D';
+			} elseif ( false !== strpos( $xy, 'A' ) ) {
+				$state = 'A';
+			} else {
+				$state = 'M';
+			}
+
+			$full    = $this->git->dir() . '/' . $path;
+			$files[] = array(
+				'path'  => $path,
+				'state' => $state,
+				'size'  => 'D' !== $state && is_file( $full ) ? (int) filesize( $full ) : 0,
+				'group' => $this->group_of( $path ),
+			);
+		}
+
+		return $files;
+	}
+
+	private function group_of( $path ) {
+		foreach ( self::GROUPS as $prefix => $group ) {
+			if ( 0 === strpos( $path, $prefix ) ) {
+				return $group[0];
+			}
+		}
+
+		return 'other';
+	}
+
+	/** Commits made on this laptop (VS Code) that GitHub does not have yet. */
+	private function unpushed() {
+		$ref = 'origin/' . $this->branch();
+
+		if ( ! $this->ref_exists( $ref ) ) {
+			return array();
+		}
+
+		$out  = (string) $this->git->run( array( 'log', '--format=%h%x1f%s', $ref . '..HEAD' ) )['out'];
+		$list = array();
+
+		foreach ( array_filter( explode( "\n", trim( $out ) ) ) as $line ) {
+			list( $sha, $subject ) = array_pad( explode( "\x1f", $line, 2 ), 2, '' );
+			$list[]                = array(
+				'sha'     => $sha,
+				'subject' => $subject,
+			);
+		}
+
+		return $list;
+	}
+
+	/**
+	 * The checks before anything is sent, the files, and the state of staging and live.
+	 * Fetches from GitHub first, so "behind" and the live branch are current.
+	 */
+	public function review() {
+		set_time_limit( 120 );
+
+		$checks   = array();
+		$settings = $this->settings();
+		$branch   = $this->branch();
+
+		if ( 'main' !== $branch ) {
+			$checks[] = $this->check_row( 'branch', false, 'On branch main', 'This repository is on "' . $branch . '". Switch to main in VS Code first.' );
+		}
+
+		$compiled = $this->compiler->compile();
+		$checks[] = $this->check_row( 'styles', ! is_wp_error( $compiled ), 'Styles built, no errors', is_wp_error( $compiled ) ? $compiled->get_error_message() : '' );
+
+		$fetch    = $this->git->run( array( 'fetch', '--quiet', '--prune', 'origin' ), 60 );
+		$reached  = 0 === $fetch['code'];
+		$checks[] = $this->check_row( 'github', $reached, 'GitHub reachable', $reached ? '' : trim( $fetch['err'] ) );
+
+		if ( $reached && $this->ref_exists( 'origin/' . $branch ) ) {
+			$behind = (int) trim( $this->git->run( array( 'rev-list', '--count', 'HEAD..origin/' . $branch ) )['out'] );
+
+			if ( $behind > 0 ) {
+				$checks[] = $this->check_row( 'behind', false, 'Up to date with GitHub', 'GitHub has ' . $behind . ' commit' . ( 1 === $behind ? '' : 's' ) . ' this laptop does not have. Pull in VS Code (Source Control > Sync) first.' );
+			}
+		}
+
+		$files = $this->changes();
+
+		if ( is_wp_error( $files ) ) {
+			return $files;
+		}
+
+		$lint = $this->lint( $files );
+
+		if ( $lint['count'] ) {
+			$checks[] = $this->check_row( 'php', ! $lint['errors'], 'PHP syntax checked (' . $lint['count'] . ' file' . ( 1 === $lint['count'] ? '' : 's' ) . ')', implode( "\n", $lint['errors'] ) );
+		}
+
+		$sizes = $this->sizes( $files );
+
+		if ( $sizes['tooBig'] ) {
+			$checks[] = $this->check_row( 'size', false, 'File sizes', 'Over 95 MB (GitHub refuses files over 100 MB): ' . implode( ', ', $sizes['tooBig'] ) );
+		}
+
+		$deleted = array_values(
+			array_map(
+				static fn( $file ) => $file['path'],
+				array_filter( $files, static fn( $file ) => 'uploads' === $file['group'] && 'D' === $file['state'] )
+			)
+		);
+
+		$unpushed = $this->unpushed();
+		$sending  = array_filter( $files, static fn( $file ) => ! ( 'uploads' === $file['group'] && 'D' === $file['state'] ) );
+		$blocked  = array_filter( $checks, static fn( $check ) => ! $check['ok'] );
+
+		return array(
+			'repo'     => $this->repo(),
+			'branch'   => $branch,
+			'settings' => $settings,
+			'checks'   => $checks,
+			'files'    => array_values( $files ),
+			'deleted'  => $deleted,
+			'warn'     => $sizes['warn'],
+			'unpushed' => $unpushed,
+			'empty'    => ! $sending && ! $deleted && ! $unpushed,
+			'ready'    => ! $blocked && $settings['stagingUrl'] && ( $sending || $deleted || $unpushed ),
+			'message'  => $this->suggest_message( $files, $unpushed ),
+			'pipeline' => $this->pipeline(),
+		);
+	}
+
+	private function check_row( $key, $ok, $label, $detail = '' ) {
+		return array(
+			'key'    => $key,
+			'ok'     => (bool) $ok,
+			'label'  => $label,
+			'detail' => $detail,
+		);
+	}
+
+	/** php -l on every added or changed PHP file. */
+	private function lint( $files ) {
+		$errors = array();
+		$count  = 0;
+
+		// Local runs php-cgi.exe, which answers in HTML; php.exe sits beside it.
+		$cli = dirname( PHP_BINARY ) . DIRECTORY_SEPARATOR . 'php.exe';
+		$php = is_file( $cli ) ? $cli : PHP_BINARY;
+
+		foreach ( $files as $file ) {
+			if ( 'D' === $file['state'] || ! preg_match( '/\.php$/', $file['path'] ) ) {
+				continue;
+			}
+
+			$count++;
+			$path   = $this->git->dir() . '/' . $file['path'];
+			$result = $this->git->exec( array( $php, '-n', '-l', $path ), 30 );
+
+			if ( 0 !== $result['code'] ) {
+				$message  = trim( preg_replace( '/^(PHP )?Parse error:\s*/m', '', wp_strip_all_tags( $result['out'] . "\n" . $result['err'] ) ) );
+				$message  = str_replace( array( ' in ' . $path, ' in ' . str_replace( '/', '\\', $path ) ), '', strtok( $message, "\n" ) );
+				$errors[] = $file['path'] . ': ' . $message;
+			}
+		}
+
+		return array(
+			'count'  => $count,
+			'errors' => $errors,
+		);
+	}
+
+	private function sizes( $files ) {
+		$warn    = array();
+		$too_big = array();
+
+		foreach ( $files as $file ) {
+			if ( $file['size'] > self::MAX_BYTES ) {
+				$too_big[] = $file['path'];
+			} elseif ( $file['size'] > self::WARN_BYTES ) {
+				$warn[] = $file['path'];
+			}
+		}
+
+		return array(
+			'warn'   => $warn,
+			'tooBig' => $too_big,
+		);
+	}
+
+	/** "Theme: halo, index · Runtime: settings · 3 uploads" */
+	private function suggest_message( $files, $unpushed ) {
+		$names   = array();
+		$uploads = 0;
+
+		foreach ( $files as $file ) {
+			if ( 'uploads' === $file['group'] ) {
+				$uploads += 'D' === $file['state'] ? 0 : 1;
+				continue;
+			}
+
+			// main.css is the build of the SCSS: the SCSS names say it already.
+			if ( preg_match( '#/main\.css$#', $file['path'] ) ) {
+				continue;
+			}
+
+			$name = preg_replace( '/^_/', '', pathinfo( $file['path'], PATHINFO_FILENAME ) );
+			$names[ $file['group'] ][ $name ] = true;
+		}
+
+		$labels = array(
+			'theme'   => 'Theme',
+			'runtime' => 'Runtime',
+			'other'   => 'Other',
+		);
+		$parts  = array();
+
+		foreach ( $labels as $group => $label ) {
+			if ( ! empty( $names[ $group ] ) ) {
+				$list    = array_keys( $names[ $group ] );
+				$more    = count( $list ) > 4 ? ' +' . ( count( $list ) - 4 ) : '';
+				$parts[] = $label . ': ' . implode( ', ', array_slice( $list, 0, 4 ) ) . $more;
+			}
+		}
+
+		if ( $uploads ) {
+			$parts[] = $uploads . ' upload' . ( 1 === $uploads ? '' : 's' );
+		}
+
+		if ( ! $parts && $unpushed ) {
+			return $unpushed[0]['subject'];
+		}
+
+		return implode( ' · ', $parts );
+	}
+
+	/**
+	 * Staging and live: what each branch holds, how far live is behind, and the last deploys.
+	 * Uses what the last fetch brought (no network).
+	 */
+	public function pipeline() {
+		$settings = $this->settings();
+		$main     = 'origin/' . $this->branch();
+		$live     = 'origin/' . self::LIVE;
+		$has_main = $this->ref_exists( $main );
+		$has_live = $this->ref_exists( $live );
+		$history  = array();
+		$live_sha = '';
+
+		if ( $has_live ) {
+			$live_sha = trim( (string) $this->git->run( array( 'log', '-1', '--format=%H', $live, '--', self::MARK ) )['out'] );
+		}
+
+		if ( $has_main ) {
+			$out     = (string) $this->git->run( array( 'log', '-n', '12', '--format=%H%x1f%h%x1f%s%x1f%ct', $main, '--', self::MARK ) )['out'];
+			$on_live = false;
+
+			foreach ( array_filter( explode( "\n", trim( $out ) ) ) as $index => $line ) {
+				list( $sha, $short, $subject, $time ) = array_pad( explode( "\x1f", $line, 4 ), 4, '' );
+
+				$on_live   = $on_live || ( $live_sha && $sha === $live_sha );
+				$history[] = array(
+					'sha'     => $sha,
+					'short'   => $short,
+					'subject' => $subject,
+					'time'    => (int) $time,
+					'staging' => 0 === $index,
+					'live'    => $on_live,
+				);
+			}
+		}
+
+		$behind = 0;
+
+		if ( $has_live && $has_main ) {
+			$behind = (int) trim( (string) $this->git->run( array( 'rev-list', '--count', $live . '..' . $main, '--', self::MARK ) )['out'] );
+		}
+
+		return array(
+			'staging' => array(
+				'url' => $settings['stagingUrl'],
+				'sha' => $has_main ? substr( trim( (string) $this->git->run( array( 'rev-parse', $main ) )['out'] ), 0, 7 ) : '',
+			),
+			'live'    => array(
+				'on'     => (bool) $settings['liveOn'],
+				'url'    => $settings['liveUrl'],
+				'exists' => $has_live,
+				'sha'    => $has_live ? substr( trim( (string) $this->git->run( array( 'rev-parse', $live ) )['out'] ), 0, 7 ) : '',
+				'behind' => $has_live ? $behind : count( $history ),
+			),
+			'history' => $history,
+		);
+	}
+
+	// ---- Sending ----
+
+	/**
+	 * Commits everything (deleted uploads only when $remove_deleted) with deploy.json, and pushes
+	 * main. Hostinger then copies it to staging.
+	 *
+	 * @return array|WP_Error { sha, short, id, time }
+	 */
+	public function send( $message, $remove_deleted ) {
+		return $this->locked( fn() => $this->send_locked( $message, $remove_deleted ) );
+	}
+
+	private function send_locked( $message, $remove_deleted ) {
+		set_time_limit( 300 );
+
+		$message = trim( preg_replace( '/\s+/', ' ', (string) $message ) );
+		$branch  = $this->branch();
+
+		if ( '' === $message ) {
+			return $this->error( 'Write a message first: it names this version in the history.' );
+		}
+
+		if ( ! $this->settings()['stagingUrl'] ) {
+			return $this->error( 'Set the staging address in Settings > Deploy first.' );
+		}
+
+		if ( 'main' !== $branch ) {
+			return $this->error( 'This repository is on "' . $branch . '". Studio deploys main.' );
+		}
+
+		$compiled = $this->compiler->compile();
+
+		if ( is_wp_error( $compiled ) ) {
+			return $this->error( 'The styles do not build: ' . $compiled->get_error_message() );
+		}
+
+		$fetch = $this->git->run( array( 'fetch', '--quiet', 'origin' ), 60 );
+
+		if ( 0 !== $fetch['code'] ) {
+			return $this->error( 'GitHub did not answer: ' . trim( $fetch['err'] ) );
+		}
+
+		if ( $this->ref_exists( 'origin/' . $branch ) && (int) trim( $this->git->run( array( 'rev-list', '--count', 'HEAD..origin/' . $branch ) )['out'] ) > 0 ) {
+			return $this->error( 'GitHub has commits this laptop does not have. Pull in VS Code first.' );
+		}
+
+		$files = $this->changes();
+
+		if ( is_wp_error( $files ) ) {
+			return $files;
+		}
+
+		$lint  = $this->lint( $files );
+		$sizes = $this->sizes( $files );
+
+		if ( $lint['errors'] ) {
+			return $this->error( 'PHP syntax error: ' . implode( ' / ', $lint['errors'] ) );
+		}
+
+		if ( $sizes['tooBig'] ) {
+			return $this->error( 'Too big for GitHub: ' . implode( ', ', $sizes['tooBig'] ) );
+		}
+
+		if ( ! $files && ! $this->unpushed() ) {
+			return $this->error( 'Nothing new to send.' );
+		}
+
+		$mark = array(
+			'id'   => substr( md5( wp_generate_password( 20, false ) . microtime() ), 0, 12 ),
+			'time' => gmdate( 'c' ),
+		);
+
+		if ( false === file_put_contents( $this->git->dir() . '/' . self::MARK, wp_json_encode( $mark, JSON_PRETTY_PRINT ) . "\n" ) ) {
+			return $this->error( 'Could not write ' . self::MARK . '.' );
+		}
+
+		$add = $this->git->must( array( 'add', '-A' ), 120 );
+
+		if ( is_wp_error( $add ) ) {
+			return $add;
+		}
+
+		if ( ! $remove_deleted ) {
+			$keep = array_values(
+				array_map(
+					static fn( $file ) => $file['path'],
+					array_filter( $files, static fn( $file ) => 'uploads' === $file['group'] && 'D' === $file['state'] )
+				)
+			);
+
+			// Put them back in the commit: the server keeps them.
+			foreach ( array_chunk( $keep, 40 ) as $chunk ) {
+				$this->git->run( array_merge( array( 'reset', '-q', 'HEAD', '--' ), $chunk ) );
+			}
+		}
+
+		$commit = $this->git->must( array( 'commit', '-q', '-m', $message ), 60 );
+
+		if ( is_wp_error( $commit ) ) {
+			return $commit;
+		}
+
+		$sha  = trim( (string) $this->git->run( array( 'rev-parse', 'HEAD' ) )['out'] );
+		$push = $this->git->run( array( 'push', '--quiet', 'origin', 'HEAD:refs/heads/' . $branch ), 240 );
+
+		if ( 0 !== $push['code'] ) {
+			return $this->error( 'Saved as commit ' . substr( $sha, 0, 7 ) . ' but GitHub did not take it: ' . trim( $push['err'] ) . ' Press Deploy again to send it.' );
+		}
+
+		return array(
+			'sha'   => $sha,
+			'short' => substr( $sha, 0, 7 ),
+			'id'    => $mark['id'],
+			'time'  => $mark['time'],
+			'files' => count( $files ) - ( $remove_deleted ? 0 : count( $keep ) ),
+		);
+	}
+
+	/**
+	 * Moves `live` forward to the version on staging. Only when live is set up, the user typed
+	 * "live", and staging shows that version.
+	 *
+	 * @return array|WP_Error { sha, short }
+	 */
+	public function promote( $confirm ) {
+		return $this->locked( fn() => $this->promote_locked( $confirm ) );
+	}
+
+	private function promote_locked( $confirm ) {
+		set_time_limit( 180 );
+
+		$settings = $this->settings();
+
+		if ( ! $settings['liveOn'] || ! $settings['liveUrl'] ) {
+			return $this->error( 'Live is not set up. Settings > Deploy > Live site.' );
+		}
+
+		if ( 'live' !== $confirm ) {
+			return $this->error( 'Type live to confirm.' );
+		}
+
+		$fetch = $this->git->run( array( 'fetch', '--quiet', 'origin' ), 60 );
+
+		if ( 0 !== $fetch['code'] ) {
+			return $this->error( 'GitHub did not answer: ' . trim( $fetch['err'] ) );
+		}
+
+		$staging = $this->check( 'staging' );
+
+		if ( ! $staging['match'] ) {
+			return $this->error( 'Staging does not show the newest version yet (' . ( $staging['error'] ? $staging['error'] : 'it has another one' ) . '). Check staging first.' );
+		}
+
+		$main = 'origin/' . $this->branch();
+		$sha  = trim( (string) $this->git->run( array( 'rev-parse', $main ) )['out'] );
+
+		// No --force: GitHub refuses it if live is not an earlier version of main.
+		$push = $this->git->run( array( 'push', '--quiet', 'origin', $sha . ':refs/heads/' . self::LIVE ), 180 );
+
+		if ( 0 !== $push['code'] ) {
+			return $this->error( 'GitHub did not move live: ' . trim( $push['err'] ) );
+		}
+
+		$this->git->run( array( 'fetch', '--quiet', 'origin' ), 60 );
+
+		return array(
+			'sha'   => $sha,
+			'short' => substr( $sha, 0, 7 ),
+		);
+	}
+
+	/**
+	 * Undoes one deploy with a new commit (its changes reversed, uploads left alone), then deploys
+	 * that to staging.
+	 *
+	 * @return array|WP_Error Like send().
+	 */
+	public function go_back( $sha ) {
+		return $this->locked( fn() => $this->go_back_locked( $sha ) );
+	}
+
+	private function go_back_locked( $sha ) {
+		set_time_limit( 300 );
+
+		$history = $this->pipeline()['history'];
+		$index   = null;
+
+		foreach ( $history as $i => $item ) {
+			if ( $item['sha'] === $sha ) {
+				$index = $i;
+			}
+		}
+
+		if ( null === $index ) {
+			return $this->error( 'That deploy is not in the recent list.' );
+		}
+
+		$files = $this->changes();
+
+		if ( is_wp_error( $files ) ) {
+			return $files;
+		}
+
+		// Deleted uploads kept on the server stay a local change for good; they do not count.
+		$files = array_filter( $files, static fn( $file ) => ! ( 'uploads' === $file['group'] && 'D' === $file['state'] ) );
+
+		if ( $files || $this->unpushed() ) {
+			return $this->error( 'There are changes not sent yet. Deploy them first, then go back.' );
+		}
+
+		// One deploy = everything since the deploy before it.
+		$from = isset( $history[ $index + 1 ] ) ? $history[ $index + 1 ]['sha'] : $sha . '^';
+		$diff = $this->git->run( array( 'diff', '--binary', $from, $sha, '--', '.', ':(exclude)' . self::MARK, ':(exclude)uploads' ), 60 );
+
+		if ( 0 !== $diff['code'] ) {
+			return $this->error( trim( $diff['err'] ) );
+		}
+
+		if ( '' === trim( $diff['out'] ) ) {
+			return $this->error( 'That deploy only changed uploads. Nothing to undo (uploads stay).' );
+		}
+
+		$patch = tempnam( get_temp_dir(), 'dgp' );
+		file_put_contents( $patch, $diff['out'] );
+		$apply = $this->git->run( array( 'apply', '-R', '--index', $patch ), 60 );
+		@unlink( $patch ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+
+		if ( 0 !== $apply['code'] ) {
+			return $this->error( 'Later deploys changed the same lines, so this one cannot be undone by itself. Ask Claude to undo it by hand.' );
+		}
+
+		$subject = $history[ $index ]['subject'];
+		$message = 0 === strpos( $subject, 'Go back: ' ) ? 'Redo: ' . substr( $subject, 9 ) : 'Go back: ' . $subject;
+
+		return $this->send_locked( $message, false );
+	}
+
+	/** One deploy action at a time. */
+	private function locked( $callback ) {
+		$lock = fopen( DESK_STUDIO_DIR . '.deploy-lock', 'c' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+
+		if ( $lock && ! flock( $lock, LOCK_EX | LOCK_NB ) ) {
+			fclose( $lock ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			return $this->error( 'A deploy is already running.', 409 );
+		}
+
+		$result = $callback();
+
+		if ( $lock ) {
+			flock( $lock, LOCK_UN );
+			fclose( $lock ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+
+		return $result;
+	}
+
+	private function error( $message, $status = 400 ) {
+		return new WP_Error( 'desk_deploy', $message, array( 'status' => $status ) );
+	}
+}

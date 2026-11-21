@@ -149,6 +149,20 @@
 
 		saveSiteSettings: ( data ) => call( { path: NS + '/site-settings', method: 'POST', data } ),
 
+		// Deploy (cloud icon) and Settings > Deploy. Settings are this laptop's, not in the repo.
+		deploySettings: () => call( { path: NS + '/deploy' } ),
+		saveDeploySettings: ( data ) => call( { path: NS + '/deploy/settings', method: 'POST', data } ),
+		deployGithub: () => call( { path: NS + '/deploy/github', method: 'POST' } ),
+		deploySite: ( url ) => call( { path: NS + '/deploy/site', method: 'POST', data: { url } } ),
+		// { checks, files, deleted, warn, unpushed, empty, ready, message, pipeline }
+		deployReview: () => call( { path: NS + '/deploy/review', method: 'POST' } ),
+		deployPipeline: () => call( { path: NS + '/deploy/pipeline' } ),
+		// target: staging | live -> { reached, id, expected, match, error }
+		deployCheck: ( target ) => call( { path: NS + '/deploy/check', method: 'POST', data: { target } } ),
+		deploySend: ( message, removeDeleted ) => call( { path: NS + '/deploy/send', method: 'POST', data: { message, removeDeleted } } ),
+		deployPromote: ( confirm ) => call( { path: NS + '/deploy/promote', method: 'POST', data: { confirm } } ),
+		deployBack: ( sha ) => call( { path: NS + '/deploy/back', method: 'POST', data: { sha } } ),
+
 		// What is selected, for Claude.
 		saveSelection: ( data ) => call( { path: NS + '/selection', method: 'POST', data } ),
 	};

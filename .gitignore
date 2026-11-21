@@ -1,6 +1,7 @@
 node_modules/
 .token
 .start-lock
+.deploy-lock
 .selection.md
 *.log
 .DS_Store

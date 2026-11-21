@@ -112,6 +112,8 @@ class Desk_Studio_Page {
 			'site-settings',
 			'terminal',
 			'claude-settings',
+			'deploy-settings',
+			'deploy-panel',
 			'app',
 		);
 
@@ -176,7 +178,7 @@ class Desk_Studio_Page {
 			'loop'     => '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
 			'save'     => '<path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
 			'database' => '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
-			'deploy'   => '<path d="M7 18.5a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8a4.25 4.25 0 0 1 .7 8.45"/><path d="M12 20.5V12M9 15l3-3 3 3"/>',
+			'deploy'   => '<path d="M7.2 18.5a4.6 4.6 0 0 1-.7-9.15 6 6 0 0 1 11.4 1.4 3.9 3.9 0 0 1-.3 7.75z"/><path d="M12 16v-5.5M9.5 13l2.5-2.5 2.5 2.5"/>',
 			'palette'  => '<path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11.5" r="1.2"/><circle cx="10" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
 		);
 
@@ -265,8 +267,17 @@ class Desk_Studio_Page {
 					<div class="ds-canvasbar__end">
 						<button type="button" class="ds-iconbtn" id="ds-reload" title="Reload canvas"><?php echo $icons['reload']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 						<button type="button" class="ds-iconbtn" id="ds-save-all" title="Save all (Ctrl+S)"><?php echo $icons['save']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-						<button type="button" class="ds-iconbtn" id="ds-deploy" title="Deploy (coming soon)" disabled><?php echo $icons['deploy']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+						<button type="button" class="ds-iconbtn" id="ds-deploy" title="Deploy"><?php echo $icons['deploy']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 					</div>
+				</div>
+				<div class="ds-deploy" id="ds-deploy-panel" hidden>
+					<header class="ds-deploy__head">
+						<span class="ds-deploy__title">Deploy to staging</span>
+						<span class="ds-deploy__pill"></span>
+						<button type="button" class="ds-iconbtn ds-deploy__close" title="Close (Esc)"><?php echo $icons['close']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+					</header>
+					<div class="ds-deploy__body"></div>
+					<footer class="ds-deploy__foot"></footer>
 				</div>
 			</main>
 
@@ -334,6 +345,7 @@ class Desk_Studio_Page {
 					<div class="ds-modal__main">
 						<nav class="ds-modal__nav">
 							<button type="button" class="is-active" data-settings-tab="site">Site</button>
+							<button type="button" data-settings-tab="deploy">Deploy</button>
 							<button type="button" data-settings-tab="claude">Claude</button>
 						</nav>
 						<section class="ds-modal__content ds-design" id="ds-claude-settings" data-settings-panel="claude" hidden>
@@ -353,6 +365,56 @@ class Desk_Studio_Page {
 							</div>
 							<footer class="ds-modal__foot">
 								<span class="ds-site__status ds-claude__status"></span>
+							</footer>
+						</section>
+						<section class="ds-modal__content ds-design ds-dset" id="ds-deploy-settings" data-settings-panel="deploy" hidden>
+							<div class="ds-design__body">
+								<h3>Where Studio sends your site</h3>
+								<div class="ds-dset__card">
+									<div class="ds-dset__cardhead"><strong>GitHub repository</strong><span class="ds-deploy__pill" data-pill="github"></span></div>
+									<p class="ds-dset__line"><code class="ds-dset__repo">…</code> · branch <code class="ds-dset__branch">main</code></p>
+									<p class="ds-design__help">The repository this site folder already pushes to. Studio uses the GitHub sign-in already on this laptop (the one VS Code uses) and stores no password or token.</p>
+									<button type="button" class="ds-btn ds-dset__check-github">Check connection</button>
+								</div>
+								<div class="ds-dset__card">
+									<div class="ds-dset__cardhead"><strong>Staging on Hostinger</strong><span class="ds-deploy__pill" data-pill="staging"></span></div>
+									<p class="ds-design__help">Hostinger copies every push to <code>main</code> into the staging site's <code>wp-content</code>, usually within seconds. Studio reads this address to see that a deploy arrived.</p>
+									<label class="ds-dset__label">Staging address</label>
+									<div class="ds-dset__row"><input type="url" class="ds-dset__input ds-dset__staging" placeholder="https://your-site.com/staging" spellcheck="false"><button type="button" class="ds-btn ds-dset__check-staging">Check</button></div>
+								</div>
+								<div class="ds-dset__card">
+									<div class="ds-dset__cardhead"><strong>Live site</strong><span class="ds-deploy__pill" data-pill="live"></span></div>
+									<p class="ds-design__help">Live follows its own branch, <code>live</code>. Nothing reaches it until you press Promote in the Deploy panel and type <code>live</code>.</p>
+									<label class="ds-props__check"><input type="checkbox" class="ds-dset__live-on"> Live is set up on Hostinger (branch <code>live</code>)</label>
+									<div class="ds-dset__live-fields" hidden>
+										<label class="ds-dset__label">Live address</label>
+										<div class="ds-dset__row"><input type="url" class="ds-dset__input ds-dset__live" placeholder="https://your-site.com" spellcheck="false"><button type="button" class="ds-btn ds-dset__check-live">Check</button></div>
+									</div>
+								</div>
+								<h3>What a deploy sends</h3>
+								<div class="ds-dset__sends">
+									<div><span>Theme and compiled CSS</span><span class="ds-deploy__pill is-ok">sent</span></div>
+									<div><span>Runtime plugin, its settings, post types and fields</span><span class="ds-deploy__pill is-ok">sent</span></div>
+									<div><span>Uploads (images added on this laptop)</span><span class="ds-deploy__pill is-ok">sent</span></div>
+									<div><span>Deleted uploads</span><span class="ds-deploy__pill">kept on the server unless ticked</span></div>
+									<div><span>Content (posts, pages, items)</span><span class="ds-deploy__pill">not yet: content push comes next</span></div>
+									<div><span>Studio plugin</span><span class="ds-deploy__pill">never sent</span></div>
+								</div>
+								<details class="ds-dset__help">
+									<summary>Set up Hostinger once</summary>
+									<ol>
+										<li>hPanel &gt; Advanced &gt; Git: add this repository, branch <code>main</code>, folder of the staging site's <code>wp-content</code>. Turn on auto deployment (it gives a webhook address to add in GitHub &gt; Settings &gt; Webhooks).</li>
+										<li>In the staging site's WordPress, activate the Desk theme and the Desk Runtime plugin once.</li>
+										<li>Live, when the time comes: back up the live site, then a second Git connection with branch <code>live</code> and the live site's <code>wp-content</code> folder, with its own webhook.</li>
+										<li>Come back here, enter the address and press Check. After the first deploy it shows Connected.</li>
+									</ol>
+									<p class="ds-design__help">Studio never signs in to Hostinger. It only pushes to GitHub.</p>
+								</details>
+							</div>
+							<footer class="ds-modal__foot">
+								<span class="ds-site__status ds-dset__status"></span>
+								<span class="ds-dset__where">Saved in this laptop's Studio settings, not in the repo.</span>
+								<button type="button" class="ds-btn ds-btn--primary ds-dset__save">Save</button>
 							</footer>
 						</section>
 						<section class="ds-modal__content ds-design" id="ds-site" data-settings-panel="site" hidden>
