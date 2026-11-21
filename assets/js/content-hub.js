@@ -503,7 +503,7 @@
 			slug.value = type.slug;
 			slug.disabled = true;
 
-			const foot = el( 'footer', 'ds-hub__cardfoot' );
+			const top = el( 'header', 'ds-hub__cardtop' );
 			const status = el( 'span', 'ds-hub__status' );
 			const remove = el( 'button', 'ds-btn', 'Delete type' );
 			const save = el( 'button', 'ds-btn ds-btn--primary', 'Save' );
@@ -526,17 +526,16 @@
 					status.classList.add( 'is-error' );
 				}
 			} );
-			foot.append( remove, status, save );
+			top.append( el( 'h3', 'ds-hub__cardtitle', 'Settings' ), status, remove, save );
 
 			card.append(
-				el( 'h3', 'ds-hub__cardtitle', 'Settings' ),
+				top,
 				row( 'Plural name', 'Used in menus and lists (Locations).', text( 'plural' ) ),
 				row( 'Singular name', 'One item (Location).', text( 'singular' ) ),
 				row( 'Address', 'Fixed once made: its posts are stored under it.', slug ),
 				row( 'Has archive', 'A page listing all items at /' + type.slug + '/ (makes the Archive template).', archive ),
 				row( 'Editor has', 'What WordPress shows when writing an item. Custom fields are always on.', supports ),
-				row( 'Icon', 'In the WordPress admin menu.', icon.el ),
-				foot
+				row( 'Icon', 'In the WordPress admin menu.', icon.el )
 			);
 
 			return card;
@@ -573,7 +572,7 @@
 				return;
 			}
 
-			const head = el( 'header', 'ds-hub__head' );
+			const head = el( 'header', 'ds-hub__head ds-hub__head--sticky' );
 			const title = el( 'div', 'ds-hub__title' );
 			const status = el( 'span', 'ds-hub__status' );
 			const save = el( 'button', 'ds-btn ds-btn--primary', 'Save fields' );

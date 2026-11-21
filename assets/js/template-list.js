@@ -164,7 +164,7 @@
 			box.className = 'ds-card';
 			open.type = 'button';
 			open.className = 'ds-card__open';
-			open.title = 'Show the code of ' + card.file;
+			open.title = 'Edit ' + card.file + ' on the canvas';
 			open.append( this.face( TemplateList.iconFor( card.slug, groupKey ), card.label, card.file ) );
 			open.addEventListener( 'click', () => this.onOpenTemplate( template ) );
 

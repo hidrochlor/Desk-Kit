@@ -333,11 +333,20 @@
 	}
 
 	// A labelled row: name and hint on the left, the control on the right.
-	function row( label, hint, control ) {
+	// required: a big red star after the label.
+	function row( label, hint, control, required = false ) {
 		const wrap = el( 'div', 'ds-fieldrow' );
 		const text = el( 'div', 'ds-fieldrow__text' );
+		const name = el( 'span', 'ds-fieldrow__label', label );
 
-		text.append( el( 'span', 'ds-fieldrow__label', label ), el( 'span', 'ds-fieldrow__hint', hint ) );
+		if ( required ) {
+			const star = el( 'span', 'ds-required', ' *' );
+
+			star.title = 'Required';
+			name.append( star );
+		}
+
+		text.append( name, el( 'span', 'ds-fieldrow__hint', hint ) );
 		wrap.append( text, control );
 		return wrap;
 	}

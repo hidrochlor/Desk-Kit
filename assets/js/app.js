@@ -88,7 +88,7 @@
 			this.parts = new ds.PartStore();
 			this.templates = new ds.TemplateList( root.querySelector( '#ds-templates' ), {
 				parts: this.parts,
-				onOpenTemplate: ( template ) => this.showTemplate( template ),
+				onOpenTemplate: ( template ) => this.editInStudio( template ),
 				onOpenPart: ( part ) => this.showPart( part ),
 				onEditInStudio: ( template ) => this.editInStudio( template ),
 				onDelete: ( card ) => this.deleteTemplate( card ),
@@ -466,15 +466,17 @@
 
 		// ---- Full-screen views: they only show code, the canvas and bottom panes stay put ----
 
-		async showTemplate( template ) {
-			if ( await this.templateView.show( [ { label: template.title, path: template.file } ] ) ) {
-				this.templates.setActive( 'tpl:' + template.slug );
-			}
+		// The Templates view's code panel is only for header and footer (their real code and menu).
+		// A template file is little more than hidden part markers, so a template card opens the canvas.
+		showViewEditor( on ) {
+			this.root.querySelector( '.ds-view[data-view="templates"] .ds-view__main' ).classList.toggle( 'has-editor', on );
 		}
 
 		// "Edit with Studio" on a Templates card: back to the canvas, which (with Structure) now
 		// shows this template. The bottom panes start empty, as at start.
 		async editInStudio( template ) {
+			this.showViewEditor( false );
+			this.templates.setActive( null );
 			this.views.close();
 			this.picker.clear();
 			this.props.clear();
@@ -523,8 +525,6 @@
 			if ( this.page && this.page.slug === card.slug ) {
 				await this.openTemplate( template, false );
 			}
-
-			await this.showTemplate( template );
 		}
 
 		// Templates canvas: add one of the real pages (template + the page in WordPress).
@@ -532,7 +532,7 @@
 			try {
 				const template = await ds.Api.createPage( key );
 				await this.templates.load();
-				await this.showTemplate( template );
+				this.templates.setActive( 'tpl:' + template.slug );
 			} catch ( error ) {
 				window.alert( error.message || 'Could not add the page.' );
 			}
@@ -552,6 +552,7 @@
 
 			if ( await this.templateView.show( files ) ) {
 				this.templates.setActive( 'part:' + part.name );
+				this.showViewEditor( true );
 			}
 		}
 

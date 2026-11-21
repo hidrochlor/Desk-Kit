@@ -1602,6 +1602,15 @@ li.CodeMirror-hint-active {
 	flex: 1 1 42%;
 }
 
+/* Templates view: the code panel shows only while header or footer is open. */
+.ds-view__main:not(.has-editor) > .ds-board + .ds-view__editor {
+	display: none;
+}
+
+.ds-view__main:not(.has-editor) > .ds-board {
+	border-right: 0;
+}
+
 .ds-board__group + .ds-board__group {
 	margin-top: 28px;
 }
@@ -2019,6 +2028,39 @@ li.CodeMirror-hint-active {
 	margin: 0 auto 14px;
 }
 
+/* Fields tab: the title and Save stay in reach while the cards scroll. */
+.ds-hub__head--sticky {
+	position: sticky;
+	top: -16px;
+	z-index: 3;
+	margin-top: -16px;
+	padding: 12px 0;
+	background: var(--bg);
+	border-bottom: 1px solid var(--line);
+}
+
+/* Type settings: title, status, Delete and Save in one row at the top of the card. */
+.ds-hub__cardtop {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--line);
+}
+
+.ds-hub__cardtop .ds-hub__cardtitle {
+	margin: 0 auto 0 0;
+}
+
+/* A required field's star in the item editor. */
+.ds-required {
+	color: var(--danger);
+	font-size: 20px;
+	font-weight: 700;
+	line-height: 0;
+	vertical-align: -4px;
+}
+
 .ds-hub__title {
 	display: flex;
 	flex: 1;
@@ -2225,14 +2267,14 @@ li.CodeMirror-hint-active {
 .ds-fieldcard__star {
 	display: grid;
 	place-items: center;
-	width: 30px;
-	height: 30px;
+	width: 38px;
+	height: 38px;
 	padding: 0;
 	border: 1px solid transparent;
 	border-radius: 6px;
 	background: transparent;
 	color: var(--muted);
-	font-size: 26px;
+	font-size: 36px;
 	font-weight: 700;
 	line-height: 1;
 	cursor: pointer;
@@ -2458,6 +2500,7 @@ li.CodeMirror-hint-active {
 
 .ds-itemed__head {
 	display: flex;
+	gap: 12px;
 	align-items: center;
 	justify-content: space-between;
 	padding: 10px 12px 10px 16px;
@@ -2500,17 +2543,11 @@ li.CodeMirror-hint-active {
 	text-decoration: none;
 }
 
-.ds-itemed__foot {
+.ds-itemed__actions {
 	display: flex;
+	flex-shrink: 0;
 	gap: 8px;
 	align-items: center;
-	justify-content: flex-end;
-	padding: 10px 16px;
-	border-top: 1px solid var(--line);
-}
-
-.ds-itemed__foot .ds-hub__status {
-	margin-right: auto;
 }
 
 .ds-itemed__image {

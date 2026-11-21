@@ -276,7 +276,7 @@ class Desk_Studio_Page {
 				</header>
 				<div class="ds-view__main">
 					<div class="ds-board" id="ds-templates"></div>
-					<?php $this->view_editor( 'Click a card to see its code. "Edit with Studio" opens it in the canvas.' ); ?>
+					<?php $this->view_editor( 'Header or footer: its code and its menu.' ); ?>
 				</div>
 			</section>
 

@@ -47,7 +47,11 @@
 			close.addEventListener( 'click', () => this.onClose() );
 			save.type = 'button';
 			save.addEventListener( 'click', () => this.save( save ) );
-			head.append( title, close );
+			const actions = el( 'div', 'ds-itemed__actions' );
+
+			// Save sits at the top, next to the title: always in reach, however long the item is.
+			actions.append( this.status, save, close );
+			head.append( title, actions );
 
 			const name = el( 'input' );
 
@@ -75,12 +79,8 @@
 			}
 
 			this.type.fields.forEach( ( field ) => {
-				body.append( row( field.label + ( field.required ? ' *' : '' ), field.help || '', this.input( field ) ) );
+				body.append( row( field.label, field.help || '', this.input( field ), field.required ) );
 			} );
-
-			const foot = el( 'footer', 'ds-itemed__foot' );
-
-			foot.append( this.status, save );
 
 			if ( item.edit ) {
 				const links = el( 'div', 'ds-itemed__links' );
@@ -97,7 +97,7 @@
 				body.append( links );
 			}
 
-			this.container.replaceChildren( head, body, foot );
+			this.container.replaceChildren( head, body );
 			name.focus();
 		}
 
