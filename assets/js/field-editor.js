@@ -221,9 +221,25 @@
 					},
 				} );
 
+				const width = new ds.Dropdown( {
+					options: [
+						{ value: '', label: 'Auto (by type)' },
+						{ value: 'full', label: 'Full row' },
+						{ value: 'half', label: 'Half' },
+						{ value: 'third', label: 'Third' },
+						{ value: 'quarter', label: 'Quarter' },
+					],
+					value: field.width || '',
+					onChange: ( value ) => {
+						field.width = value;
+						this.onChange();
+					},
+				} );
+
 				body.append(
 					row( 'Type', 'What kind of value editors enter.', type.el ),
 					row( 'Help text', 'Shown to editors next to the field.', this.text( field, 'help', 'Add help text…' ) ),
+					row( 'Width', 'How wide it is in the fields box under the post in Gutenberg. Auto: long text full, images half, yes/no a quarter, the rest a third.', width.el ),
 					row( 'Default value', 'Value for newly created items.', this.defaultInput( field ) ),
 					el( 'p', 'ds-note ds-fieldcard__hint', 'Use it in Gutenberg: select a heading, paragraph, image or button, open Attributes in the block settings, and connect it to "' + ( field.label || field.key ) + '".' )
 				);

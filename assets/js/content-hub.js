@@ -78,6 +78,11 @@
 				return;
 			}
 
+			// Opening the view: Media starts with no image selected.
+			if ( this.tab === 'media' && ! this.media.choosing ) {
+				this.media.reset();
+			}
+
 			if ( ! this.find( this.current ) ) {
 				this.current = this.types.length ? this.types[ 0 ].slug : null;
 				this.dirty = false;
@@ -114,6 +119,7 @@
 				}
 
 				this.media.cancelChoosing();
+				this.media.reset();
 				this.tab = 'media';
 				this.editing = null;
 				this.media.choose( { onUse: resolve, onCancel: () => resolve( null ) } );
@@ -144,6 +150,7 @@
 				this.render();
 
 				if ( tab === 'media' ) {
+					this.media.reset();
 					this.media.load().then( () => this.render() ).catch( ( error ) => this.main.replaceChildren( el( 'p', 'ds-note', error.message || 'Could not load the images.' ) ) );
 				}
 			}

@@ -5,7 +5,7 @@
  *
  * - schema/post-types/{slug}.json: { slug, singular, plural, icon, supports, has_archive }
  * - schema/fields/{slug}.json:     { post_type, fields: [ { key, label, type, help, default,
- *                                    required, maxLength, min, max, choices } ] }
+ *                                    required, maxLength, min, max, choices, width } ] }
  *
  * Making a type also makes its templates (single, and archive when it has one). The slug of a type
  * and the key of a field are fixed once saved: posts and saved values are stored under them.
@@ -251,6 +251,11 @@ class Desk_Studio_Content_Types {
 				'default'  => $this->default_value( $type, $field['default'] ?? '' ),
 				'required' => ! empty( $field['required'] ),
 			);
+
+			// Width in Gutenberg's fields box (Runtime Desk_Field_Box); empty = picked by type.
+			if ( in_array( $field['width'] ?? '', array( 'full', 'half', 'third', 'quarter' ), true ) ) {
+				$item['width'] = $field['width'];
+			}
 
 			if ( in_array( $type, array( 'text', 'textarea' ), true ) ) {
 				$item['maxLength'] = max( 0, (int) ( $field['maxLength'] ?? 0 ) );

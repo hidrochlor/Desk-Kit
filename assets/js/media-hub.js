@@ -64,6 +64,11 @@
 			this.choosing = null; // { onUse(image), onCancel() } while an image is being picked for the page
 		}
 
+		// Opening Media starts with no image selected.
+		reset() {
+			this.selected = null;
+		}
+
 		// Picking mode: the Selected panel's "Choose image" opens Media to pick one.
 		// onUse({ id, url, alt }) or onCancel() ends it.
 		choose( handlers ) {
@@ -99,8 +104,9 @@
 			this.canConvert = data.canConvert;
 			this.loaded = true;
 
+			// Nothing is opened by itself (Victor): the details wait for a click.
 			if ( ! this.find( this.selected ) ) {
-				this.selected = this.images.length ? this.images[ 0 ].id : null;
+				this.selected = null;
 			}
 
 			this.picked = new Set( [ ...this.picked ].filter( ( id ) => this.find( id ) ) );
@@ -441,7 +447,7 @@
 			const image = this.find( this.selected );
 
 			if ( ! image ) {
-				panel.append( el( 'header', 'ds-itemed__head', '' ), el( 'p', 'ds-note', 'Pick an image to see what it weighs and where it is used.' ) );
+				panel.append( el( 'header', 'ds-itemed__head', '' ), el( 'p', 'ds-note', this.choosing ? 'Click an image, then "Use this image" here (or double-click it).' : 'Click an image to see what it weighs and where it is used.' ) );
 				return;
 			}
 
