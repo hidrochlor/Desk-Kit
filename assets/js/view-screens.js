@@ -10,6 +10,7 @@
 			this.sidePanels = sidePanels;
 			this.onShow = onShow;
 			this.views = [ ...root.querySelectorAll( '.ds-view' ) ];
+			this.onClose = () => {}; // fn( name ) when a view stops showing
 			this.buttons = [ ...root.querySelectorAll( '.ds-rail__btn[data-view]' ) ];
 			this.current = null;
 
@@ -42,6 +43,10 @@
 		}
 
 		show( name ) {
+			if ( this.current && this.current !== name ) {
+				this.onClose( this.current );
+			}
+
 			this.current = name;
 			this.views.forEach( ( view ) => {
 				view.hidden = view.dataset.view !== name;
@@ -52,12 +57,18 @@
 		}
 
 		close() {
+			const was = this.current;
+
 			this.current = null;
 			this.views.forEach( ( view ) => {
 				view.hidden = true;
 			} );
 			this.buttons.forEach( ( button ) => button.classList.remove( 'is-active' ) );
 			this.root.classList.remove( 'in-view' );
+
+			if ( was ) {
+				this.onClose( was );
+			}
 		}
 	}
 

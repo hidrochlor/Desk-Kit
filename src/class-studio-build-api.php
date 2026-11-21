@@ -16,8 +16,9 @@ class Desk_Studio_Build_Api {
 	private $selection;
 	private $site_settings;
 	private $helper;
+	private $fonts;
 
-	public function __construct( Desk_Studio_Parts $parts, Desk_Studio_Compiler $compiler, Desk_Studio_Design $design, Desk_Studio_Templates $templates, Desk_Studio_Selection $selection, Desk_Studio_Site_Settings $site_settings, Desk_Studio_Helper $helper ) {
+	public function __construct( Desk_Studio_Parts $parts, Desk_Studio_Compiler $compiler, Desk_Studio_Design $design, Desk_Studio_Templates $templates, Desk_Studio_Selection $selection, Desk_Studio_Site_Settings $site_settings, Desk_Studio_Helper $helper, Desk_Studio_Fonts $fonts ) {
 		$this->parts         = $parts;
 		$this->compiler      = $compiler;
 		$this->design        = $design;
@@ -25,6 +26,7 @@ class Desk_Studio_Build_Api {
 		$this->selection     = $selection;
 		$this->site_settings = $site_settings;
 		$this->helper        = $helper;
+		$this->fonts         = $fonts;
 	}
 
 	public function register() {
@@ -194,6 +196,37 @@ class Desk_Studio_Build_Api {
 					'callback'            => array( $this, 'save_design' ),
 					'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
 				),
+			)
+		);
+
+		// Design view: swap a typed size for a step, the font catalogue, one font file.
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/design/replace-size',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'replace_size' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/design/fonts',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'font_catalogue' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/design/fonts/get',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'font_file' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
 			)
 		);
 
@@ -417,7 +450,19 @@ class Desk_Studio_Build_Api {
 	}
 
 	public function save_design( WP_REST_Request $request ) {
-		return $this->design->save( $request['colors'], $request['fonts'] );
+		return $this->design->save( $request['colors'], $request['fonts'], $request['sizes'], $request['styles'] );
+	}
+
+	public function replace_size( WP_REST_Request $request ) {
+		return $this->design->replace_size( $request['value'], $request['slug'], $request['skip'] );
+	}
+
+	public function font_catalogue() {
+		return $this->fonts->catalogue();
+	}
+
+	public function font_file( WP_REST_Request $request ) {
+		return $this->fonts->fetch( $request['id'], $request['weight'], $request['style'] );
 	}
 
 	public function list_parts() {

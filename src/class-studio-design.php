@@ -1,9 +1,11 @@
 <?php
 /**
- * The Design screen's data: colors and fonts.
+ * The Design view's data: colors, fonts, text sizes and text styles (Desk_Studio_Text_Scale).
  *
  * theme.json is the source. Saving also writes the same values into styles/_tokens.scss,
- * between two marker lines, so SCSS and the block editor always agree.
+ * between two marker lines, so SCSS and the block editor always agree. A font can carry font
+ * files (Desk_Studio_Fonts): they go into theme.json as fontFace, and WordPress prints the
+ * @font-face rules on the site and in the block editor.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -18,9 +20,13 @@ class Desk_Studio_Design {
 	const END        = '// desk-design:end';
 
 	private $compiler;
+	private $fonts;
+	private $text;
 
-	public function __construct( Desk_Studio_Compiler $compiler ) {
+	public function __construct( Desk_Studio_Compiler $compiler, Desk_Studio_Fonts $fonts, Desk_Studio_Text_Scale $text ) {
 		$this->compiler = $compiler;
+		$this->fonts    = $fonts;
+		$this->text     = $text;
 	}
 
 	private function theme_file() {
@@ -50,22 +56,166 @@ class Desk_Studio_Design {
 
 		return array(
 			'colors' => array_values( $colors ),
-			'fonts'  => array_values( $fonts ),
+			'fonts'  => array_map( array( $this, 'font_row' ), array_values( $fonts ) ),
+			'sizes'  => $this->text->read_sizes( $theme ),
+			'styles' => $this->text->read_styles(),
+			'typed'  => $this->text->typed( $this->compiler->styles_dir() ),
+			'usage'  => $this->usage(),
+		);
+	}
+
+	/** Text sizes typed straight into the SCSS, and swapping one for a size step. */
+	public function typed_sizes() {
+		return $this->text->typed( $this->compiler->styles_dir() );
+	}
+
+	public function replace_size( $value, $slug, $skip ) {
+		$result = $this->text->replace( $this->compiler->styles_dir(), $value, $slug, $skip );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$compiled          = $this->compiler->compile();
+		$result['error']   = is_wp_error( $compiled ) ? $compiled->get_error_message() : null;
+		$result['typed']   = $this->typed_sizes();
+		$result['usage']   = $this->usage();
+
+		return $result;
+	}
+
+	/**
+	 * A theme.json font as the Design view sees it: its family and files apart from the list.
+	 * {slug, name, fontFamily, family, id, faces:[{weight, style, file, size}]}
+	 */
+	private function font_row( $font ) {
+		$faces  = array();
+		$family = '';
+		$id     = '';
+
+		foreach ( (array) ( $font['fontFace'] ?? array() ) as $face ) {
+			$src  = is_array( $face['src'] ?? null ) ? reset( $face['src'] ) : ( $face['src'] ?? '' );
+			$file = preg_replace( '#^file:\./#', '', (string) $src );
+			$bits = Desk_Studio_Fonts::parse( $file );
+
+			if ( ! $bits ) {
+				continue;
+			}
+
+			$family  = '' !== $family ? $family : (string) ( $face['fontFamily'] ?? '' );
+			$id      = $bits[0];
+			$faces[] = array(
+				'weight' => $bits[1],
+				'style'  => $bits[2],
+				'file'   => $file,
+				'size'   => Desk_Studio_Fonts::size( $file ),
+			);
+		}
+
+		return array(
+			'slug'       => (string) ( $font['slug'] ?? '' ),
+			'name'       => (string) ( $font['name'] ?? '' ),
+			'fontFamily' => (string) ( $font['fontFamily'] ?? '' ),
+			'family'     => $family,
+			'id'         => $id,
+			'faces'      => $faces,
 		);
 	}
 
 	/**
-	 * @param array $colors list of {slug, name, color}
-	 * @param array $fonts  list of {slug, name, fontFamily}
-	 * @return array|WP_Error {compile:{error}}
+	 * How often each token is used: { 'color-primary': {count, files:[name]} }.
+	 * Keys: color-x, font-x, text-x (a size), mixin-x (a text style, @include text-x).
+	 * - SCSS: $color-x / var(--color-x) (also font, text) and @include text-x, in the part and
+	 *   component files and in your own lines of _tokens.scss (not the generated block).
+	 * - theme.json "styles" and the theme's HTML: WordPress's preset references
+	 *   (var:preset|color|x, has-x-color, "fontSize":"x"...), e.g. the page font set in theme.json.
 	 */
-	public function save( $colors, $fonts ) {
-		$theme = $this->load_theme();
+	public function usage() {
+		$out  = array();
+		$add  = function ( $token, $name ) use ( &$out ) {
+			if ( ! isset( $out[ $token ] ) ) {
+				$out[ $token ] = array(
+					'count' => 0,
+					'files' => array(),
+				);
+			}
 
-		if ( null === $theme ) {
-			return new WP_Error( 'desk_studio_design', 'theme.json is missing or is not valid JSON.', array( 'status' => 400 ) );
+			++$out[ $token ]['count'];
+			$out[ $token ]['files'][ $name ] = true;
+		};
+		$dir  = $this->compiler->styles_dir();
+		$scss = array();
+
+		foreach ( glob( $dir . '/components/_*.scss' ) ?: array() as $file ) {
+			$scss[ basename( $file ) ] = (string) file_get_contents( $file );
 		}
 
+		$tokens               = is_file( $this->tokens_file() ) ? (string) file_get_contents( $this->tokens_file() ) : '';
+		$scss['_tokens.scss'] = preg_replace( '#// desk-design:start.*?// desk-design:end#s', '', $tokens );
+
+		foreach ( $scss as $name => $text ) {
+			if ( preg_match_all( '/(?:\$|--)((?:color|font|text)-[a-z0-9][a-z0-9-]*)(?![a-z0-9_-])/', $text, $matches ) ) {
+				foreach ( $matches[1] as $token ) {
+					$add( $token, $name );
+				}
+			}
+
+			if ( preg_match_all( '/@include\s+text-([a-z0-9][a-z0-9-]*)(?![a-z0-9_-])/', $text, $matches ) ) {
+				foreach ( $matches[1] as $slug ) {
+					$add( 'mixin-' . $slug, $name );
+				}
+			}
+		}
+
+		// WordPress's own references: theme.json styles and the block markup.
+		$kinds = array(
+			'color'       => 'color-',
+			'font-family' => 'font-',
+			'font-size'   => 'text-',
+		);
+		$theme = $this->load_theme();
+		$wp    = array( 'theme.json' => wp_json_encode( $theme['styles'] ?? array(), JSON_UNESCAPED_SLASHES ) );
+		$base  = WP_CONTENT_DIR . '/themes/desk-theme/';
+
+		foreach ( array( 'parts', 'templates', 'components' ) as $folder ) {
+			foreach ( glob( $base . $folder . '/*.html' ) ?: array() as $file ) {
+				$wp[ $folder . '/' . basename( $file ) ] = (string) file_get_contents( $file );
+			}
+		}
+
+		foreach ( $wp as $name => $text ) {
+			if ( preg_match_all( '/var(?::preset\||\(--wp--preset--)(color|font-family|font-size)(?:\||--)([a-z0-9-]+)/', $text, $m, PREG_SET_ORDER ) ) {
+				foreach ( $m as $hit ) {
+					$add( $kinds[ $hit[1] ] . $hit[2], $name );
+				}
+			}
+
+			if ( preg_match_all( '/\bhas-([a-z0-9-]+?)-(background-color|border-color|color|font-size|font-family)\b/', $text, $m, PREG_SET_ORDER ) ) {
+				foreach ( $m as $hit ) {
+					$add( ( 'font-size' === $hit[2] ? 'text-' : ( 'font-family' === $hit[2] ? 'font-' : 'color-' ) ) . $hit[1], $name );
+				}
+			}
+
+			if ( preg_match_all( '/"(textColor|backgroundColor|fontSize|fontFamily)":"([a-z0-9-]+)"/', $text, $m, PREG_SET_ORDER ) ) {
+				foreach ( $m as $hit ) {
+					$add( ( 'fontSize' === $hit[1] ? 'text-' : ( 'fontFamily' === $hit[1] ? 'font-' : 'color-' ) ) . $hit[2], $name );
+				}
+			}
+		}
+
+		foreach ( $out as $token => $row ) {
+			$out[ $token ]['files'] = array_keys( $row['files'] );
+		}
+
+		return (object) $out;
+	}
+
+	/**
+	 * Every part of a save, cleaned. null sizes/styles = keep what is saved (an older caller).
+	 *
+	 * @return array|WP_Error {colors, fonts, sizes, styles}
+	 */
+	private function clean_all( $colors, $fonts, $sizes, $styles ) {
 		$clean_colors = $this->clean_colors( $colors );
 		if ( is_wp_error( $clean_colors ) ) {
 			return $clean_colors;
@@ -76,8 +226,60 @@ class Desk_Studio_Design {
 			return $clean_fonts;
 		}
 
-		$theme['settings']['color']['palette']            = $clean_colors;
+		$clean_sizes = $this->text->clean_sizes( null === $sizes ? $this->text->read_sizes( (array) $this->load_theme() ) : $sizes );
+		if ( is_wp_error( $clean_sizes ) ) {
+			return $clean_sizes;
+		}
+
+		$clean_styles = $this->text->clean_styles( null === $styles ? $this->text->read_styles() : $styles, $clean_sizes, $clean_fonts );
+		if ( is_wp_error( $clean_styles ) ) {
+			return $clean_styles;
+		}
+
+		return array(
+			'colors' => $clean_colors,
+			'fonts'  => $clean_fonts,
+			'sizes'  => $clean_sizes,
+			'styles' => $clean_styles,
+		);
+	}
+
+	/**
+	 * @param array      $colors list of {slug, name, color}
+	 * @param array      $fonts  list of {slug, name, fontFamily, family, faces}
+	 * @param array|null $sizes  list of {slug, name, min, max} (px)
+	 * @param array|null $styles list of text styles
+	 * @return array|WP_Error {compile:{error}}
+	 */
+	public function save( $colors, $fonts, $sizes = null, $styles = null ) {
+		$theme = $this->load_theme();
+
+		if ( null === $theme ) {
+			return new WP_Error( 'desk_studio_design', 'theme.json is missing or is not valid JSON.', array( 'status' => 400 ) );
+		}
+
+		$clean = $this->clean_all( $colors, $fonts, $sizes, $styles );
+
+		if ( is_wp_error( $clean ) ) {
+			return $clean;
+		}
+
+		$clean_fonts = $clean['fonts'];
+
+		$theme['settings']['color']['palette']            = $clean['colors'];
 		$theme['settings']['typography']['fontFamilies'] = $clean_fonts;
+
+		// Text sizes: only Studio's steps in the block editor (not WordPress's default sizes).
+		if ( $clean['sizes'] ) {
+			$theme['settings']['typography']['fontSizes']        = Desk_Studio_Text_Scale::theme_sizes( $clean['sizes'] );
+			$theme['settings']['typography']['defaultFontSizes'] = false;
+		} else {
+			unset( $theme['settings']['typography']['fontSizes'], $theme['settings']['typography']['defaultFontSizes'] );
+		}
+
+		if ( ! $this->text->write_styles( $clean['styles'] ) ) {
+			return new WP_Error( 'desk_studio_design', 'Could not write design.json.', array( 'status' => 500 ) );
+		}
 
 		$json = wp_json_encode( $theme, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 
@@ -87,9 +289,20 @@ class Desk_Studio_Design {
 
 		wp_mkdir_p( dirname( $this->tokens_file() ) );
 
-		if ( false === file_put_contents( $this->tokens_file(), $this->merge_tokens( $clean_colors, $clean_fonts ) ) ) {
+		if ( false === file_put_contents( $this->tokens_file(), $this->merge_tokens( $clean ) ) ) {
 			return new WP_Error( 'desk_studio_design', 'Could not write _tokens.scss.', array( 'status' => 500 ) );
 		}
+
+		// Font files no font uses any more leave the theme.
+		$used = array();
+
+		foreach ( $clean_fonts as $font ) {
+			foreach ( $font['fontFace'] ?? array() as $face ) {
+				$used[] = substr( $face['src'][0], strlen( 'file:./' ) );
+			}
+		}
+
+		$this->fonts->prune( $used );
 
 		$result = $this->compiler->compile();
 
@@ -147,9 +360,10 @@ class Desk_Studio_Design {
 		$seen = array();
 
 		foreach ( $fonts as $row ) {
-			$slug  = $this->clean_slug( isset( $row['slug'] ) ? $row['slug'] : null );
-			$stack = isset( $row['fontFamily'] ) ? trim( (string) $row['fontFamily'] ) : '';
-			$name  = isset( $row['name'] ) ? trim( wp_strip_all_tags( (string) $row['name'] ) ) : '';
+			$slug   = $this->clean_slug( isset( $row['slug'] ) ? $row['slug'] : null );
+			$stack  = isset( $row['fontFamily'] ) ? trim( (string) $row['fontFamily'] ) : '';
+			$name   = isset( $row['name'] ) ? trim( wp_strip_all_tags( (string) $row['name'] ) ) : '';
+			$family = isset( $row['family'] ) ? trim( (string) $row['family'] ) : '';
 
 			if ( null === $slug ) {
 				return new WP_Error( 'desk_studio_design', 'Font names for code must be lowercase letters, numbers and dashes, starting with a letter.', array( 'status' => 400 ) );
@@ -163,19 +377,74 @@ class Desk_Studio_Design {
 				return new WP_Error( 'desk_studio_design', 'Two fonts use the code name "' . $slug . '".', array( 'status' => 400 ) );
 			}
 
+			$faces = $this->clean_faces( $slug, $family, isset( $row['faces'] ) ? $row['faces'] : array() );
+
+			if ( is_wp_error( $faces ) ) {
+				return $faces;
+			}
+
 			$seen[ $slug ] = true;
-			$out[]         = array(
+			$font          = array(
 				'slug'       => $slug,
 				'name'       => '' !== $name ? $name : ucfirst( $slug ),
 				'fontFamily' => $stack,
 			);
+
+			if ( $faces ) {
+				$font['fontFace'] = $faces;
+			}
+
+			$out[] = $font;
 		}
 
 		return $out;
 	}
 
-	private function tokens_block( $colors, $fonts ) {
-		$lines = array( self::START );
+	/** theme.json fontFace entries for a font's files (each must be one of Studio's font files). */
+	private function clean_faces( $slug, $family, $faces ) {
+		if ( ! is_array( $faces ) || ! $faces ) {
+			return array();
+		}
+
+		if ( ! preg_match( '/^[A-Za-z0-9][A-Za-z0-9 ]{0,60}$/', $family ) ) {
+			return new WP_Error( 'desk_studio_design', 'Font "' . $slug . '" has files but no family name.', array( 'status' => 400 ) );
+		}
+
+		$out  = array();
+		$seen = array();
+
+		foreach ( $faces as $face ) {
+			$file = isset( $face['file'] ) ? (string) $face['file'] : '';
+			$bits = Desk_Studio_Fonts::parse( $file );
+
+			if ( ! $bits || ! Desk_Studio_Fonts::size( $file ) ) {
+				return new WP_Error( 'desk_studio_design', 'Font "' . $slug . '": a font file is missing (' . $file . '). Tick the weight again.', array( 'status' => 400 ) );
+			}
+
+			if ( isset( $seen[ $file ] ) ) {
+				continue;
+			}
+
+			$seen[ $file ] = true;
+			$out[]         = array(
+				'fontFamily'  => $family,
+				'fontWeight'  => $bits[1],
+				'fontStyle'   => $bits[2],
+				'fontDisplay' => 'swap',
+				'src'         => array( 'file:./' . $file ),
+			);
+		}
+
+		// Lightest first, upright before italic: a stable order in theme.json.
+		usort( $out, fn( $a, $b ) => array( $a['fontWeight'], $a['fontStyle'] ) <=> array( $b['fontWeight'], $b['fontStyle'] ) );
+
+		return $out;
+	}
+
+	private function tokens_block( $clean ) {
+		$colors = $clean['colors'];
+		$fonts  = $clean['fonts'];
+		$lines  = array( self::START );
 
 		foreach ( $colors as $c ) {
 			$lines[] = '$color-' . $c['slug'] . ': ' . $c['color'] . ';';
@@ -185,6 +454,7 @@ class Desk_Studio_Design {
 			$lines[] = '$font-' . $f['slug'] . ': ' . $f['fontFamily'] . ';';
 		}
 
+		$lines   = array_merge( $lines, $this->text->scss_vars( $clean['sizes'] ) );
 		$lines[] = ':root {';
 
 		foreach ( $colors as $c ) {
@@ -195,7 +465,11 @@ class Desk_Studio_Design {
 			$lines[] = "\t--font-" . $f['slug'] . ': ' . $f['fontFamily'] . ';';
 		}
 
+		$lines   = array_merge( $lines, $this->text->scss_root( $clean['sizes'] ) );
 		$lines[] = '}';
+
+		// Text styles: a mixin each (@include text-h2), then the site defaults for h1-h6 and body.
+		$lines   = array_merge( $lines, $this->text->scss_mixins( $clean['styles'] ), $this->text->scss_elements( $clean['styles'] ) );
 		$lines[] = self::END;
 
 		return implode( "\n", $lines ) . "\n";
@@ -206,8 +480,8 @@ class Desk_Studio_Design {
 	 * markers keeps its lines and gets the block added at the end, so Studio's values
 	 * win over any older copies of the same variables above it.
 	 */
-	private function merge_tokens( $colors, $fonts ) {
-		$block = $this->tokens_block( $colors, $fonts );
+	private function merge_tokens( $clean ) {
+		$block = $this->tokens_block( $clean );
 		$file  = $this->tokens_file();
 		$old   = is_file( $file ) ? (string) file_get_contents( $file ) : '';
 		$start = strpos( $old, '// desk-design:start' );

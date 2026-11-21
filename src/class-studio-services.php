@@ -33,7 +33,11 @@ class Desk_Studio_Services {
 	}
 
 	public function design() {
-		return $this->once( 'design', fn() => new Desk_Studio_Design( $this->compiler() ) );
+		return $this->once( 'design', fn() => new Desk_Studio_Design( $this->compiler(), $this->fonts(), new Desk_Studio_Text_Scale() ) );
+	}
+
+	public function fonts() {
+		return $this->once( 'fonts', fn() => new Desk_Studio_Fonts() );
 	}
 
 	public function selection() {
@@ -75,7 +79,7 @@ class Desk_Studio_Services {
 	public function build_api() {
 		return $this->once(
 			'build_api',
-			fn() => new Desk_Studio_Build_Api( $this->parts(), $this->compiler(), $this->design(), $this->templates(), $this->selection(), $this->site_settings(), $this->helper() )
+			fn() => new Desk_Studio_Build_Api( $this->parts(), $this->compiler(), $this->design(), $this->templates(), $this->selection(), $this->site_settings(), $this->helper(), $this->fonts() )
 		);
 	}
 }

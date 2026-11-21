@@ -127,6 +127,9 @@
 		design: () => call( { path: NS + '/design' } ),
 
 		saveDesign: ( data ) => call( { path: NS + '/design', method: 'POST', data } ),
+		replaceSize: ( value, slug, skip ) => call( { path: NS + '/design/replace-size', method: 'POST', data: { value, slug, skip } } ),
+		fontCatalogue: () => call( { path: NS + '/design/fonts' } ),
+		fontFile: ( id, weight, style ) => call( { path: NS + '/design/fonts/get', method: 'POST', data: { id, weight, style } } ),
 
 		state: () => call( { path: NS + '/state' } ),
 

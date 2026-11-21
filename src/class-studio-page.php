@@ -53,9 +53,11 @@ class Desk_Studio_Page {
 		}
 
 		$config = array(
-			'editors' => $editors,
-			'siteUrl' => add_query_arg( 'desk-preview', '1', home_url( '/' ) ),
-			'slots'   => array_keys( self::SLOTS ),
+			'editors'  => $editors,
+			'siteUrl'  => add_query_arg( 'desk-preview', '1', home_url( '/' ) ),
+			'slots'    => array_keys( self::SLOTS ),
+			// Font files in the theme (the Design view shows fonts before they are saved).
+			'themeUrl' => content_url( 'themes/desk-theme/' ),
 		);
 
 		// The Media Library, for choosing images in the Selected panel.
@@ -103,7 +105,10 @@ class Desk_Studio_Page {
 			'side-panels',
 			'view-screens',
 			'watcher',
-			'design-panel',
+			'font-fields',
+			'text-fields',
+			'design-board',
+			'design-view',
 			'site-settings',
 			'terminal',
 			'claude-settings',
@@ -149,7 +154,7 @@ class Desk_Studio_Page {
 	private function icon( $name ) {
 		$paths = array(
 			'box'      => '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
-			'folder'   => '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>',
+			'folder'   => '<path d="M6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
 			'terminal' => '<path d="M4 17l6-5-6-5M12 19h8"/>',
 			'sliders'  => '<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
 			'exit'     => '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h10"/>',
@@ -172,6 +177,7 @@ class Desk_Studio_Page {
 			'save'     => '<path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
 			'database' => '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
 			'deploy'   => '<path d="M7 18.5a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8a4.25 4.25 0 0 1 .7 8.45"/><path d="M12 20.5V12M9 15l3-3 3 3"/>',
+			'palette'  => '<path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11.5" r="1.2"/><circle cx="10" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
 		);
 
 		return '<svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true">' . $paths[ $name ] . '</svg>';
@@ -180,7 +186,7 @@ class Desk_Studio_Page {
 	public function render() {
 		$icons = array();
 
-		foreach ( array( 'box', 'folder', 'terminal', 'sliders', 'exit', 'desktop', 'tablet', 'phone', 'reload', 'plus', 'close', 'panels', 'tree', 'layout', 'section', 'div', 'heading', 'paragraph', 'image', 'link', 'loop', 'save', 'deploy', 'database' ) as $name ) {
+		foreach ( array( 'box', 'folder', 'terminal', 'sliders', 'exit', 'desktop', 'tablet', 'phone', 'reload', 'plus', 'close', 'panels', 'tree', 'layout', 'section', 'div', 'heading', 'paragraph', 'image', 'link', 'loop', 'save', 'deploy', 'database', 'palette' ) as $name ) {
 			$icons[ $name ] = $this->icon( $name );
 		}
 		?>
@@ -191,9 +197,10 @@ class Desk_Studio_Page {
 					<button type="button" class="ds-rail__btn" data-panel="components" title="Components"><?php echo $icons['box']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 					<button type="button" class="ds-rail__btn" data-view="templates" title="Templates"><?php echo $icons['layout']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 					<button type="button" class="ds-rail__btn" data-view="content" title="Content"><?php echo $icons['database']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-					<button type="button" class="ds-rail__btn" data-view="artefacts" title="Artefacts"><?php echo $icons['folder']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+					<button type="button" class="ds-rail__btn" data-view="design" title="Design"><?php echo $icons['palette']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 				</div>
 				<div class="ds-rail__group">
+					<button type="button" class="ds-rail__btn" data-view="artefacts" title="Artefacts"><?php echo $icons['folder']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 					<button type="button" class="ds-rail__btn is-active" id="ds-toggle-editors" title="Show or hide editor panels"><?php echo $icons['panels']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 					<button type="button" class="ds-rail__btn is-active" id="ds-toggle-claude" title="Claude"><?php echo $icons['terminal']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 					<button type="button" class="ds-rail__btn" id="ds-open-settings" title="Settings"><?php echo $icons['sliders']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
@@ -295,6 +302,18 @@ class Desk_Studio_Page {
 				</div>
 			</section>
 
+			<section class="ds-view" data-view="design" hidden>
+				<header class="ds-modal__head">
+					<span>Design</span>
+					<button type="button" class="ds-iconbtn" data-view-close title="Back to canvas (Esc)"><?php echo $icons['close']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+				</header>
+				<div class="ds-view__main">
+					<nav class="ds-view__nav ds-hub__nav ds-tokens__nav" id="ds-design-nav"></nav>
+					<section class="ds-tokens__board ds-board" id="ds-design-board"></section>
+					<aside class="ds-tokens__side" id="ds-design-side"></aside>
+				</div>
+			</section>
+
 			<section class="ds-view" data-view="artefacts" hidden>
 				<header class="ds-modal__head">
 					<span>Artefacts</span>
@@ -314,27 +333,9 @@ class Desk_Studio_Page {
 					</header>
 					<div class="ds-modal__main">
 						<nav class="ds-modal__nav">
-							<button type="button" class="is-active" data-settings-tab="design">Design</button>
-							<button type="button" data-settings-tab="site">Site</button>
+							<button type="button" class="is-active" data-settings-tab="site">Site</button>
 							<button type="button" data-settings-tab="claude">Claude</button>
 						</nav>
-						<section class="ds-modal__content ds-design" id="ds-design" data-settings-panel="design">
-							<div class="ds-design__body">
-								<h3>Colors</h3>
-								<p class="ds-design__help">Pick a color and give it a name. The grey text beside each name is what you write in SCSS, e.g. <code>$color-primary</code> or <code>var(--color-primary)</code>. It is fixed once saved, so changing the name later never breaks your styles.</p>
-								<div class="ds-design__colors"></div>
-								<button type="button" class="ds-btn ds-design__add-color">Add color</button>
-								<h3>Fonts</h3>
-								<p class="ds-design__help">The font list is tried left to right, e.g. <code>Georgia, serif</code>. It can only use fonts already on the visitor's device for now; Google Fonts come later. Use it in SCSS as <code>$font-heading</code> or <code>var(--font-heading)</code>.</p>
-								<p class="ds-design__help">Save updates two files: <code>theme.json</code> (the colors and fonts offered in the block editor) and <code>styles/_tokens.scss</code> (the SCSS variables). Your own lines in <code>_tokens.scss</code> are kept.</p>
-								<div class="ds-design__fonts"></div>
-								<button type="button" class="ds-btn ds-design__add-font">Add font</button>
-							</div>
-							<footer class="ds-modal__foot">
-								<span class="ds-design__status"></span>
-								<button type="button" class="ds-btn ds-btn--primary ds-design__save">Save</button>
-							</footer>
-						</section>
 						<section class="ds-modal__content ds-design" id="ds-claude-settings" data-settings-panel="claude" hidden>
 							<div class="ds-design__body">
 								<h3>Claude terminal</h3>

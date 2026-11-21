@@ -28,7 +28,7 @@ You don't need Ctrl+S to see a change. The canvas catches up a moment after you 
 | `--` or `var(--` | `--color-primary` and the rest |
 | letters | CSS properties and values (WordPress's own hints) |
 
-Ctrl+Space (or Ctrl+Shift+Space) opens the list at any time; "No suggestions here" in the pane's status means the key arrived but nothing fits at the cursor. The list picks up new token names after you save colours or fonts in Design settings.
+Ctrl+Space (or Ctrl+Shift+Space) opens the list at any time; "No suggestions here" in the pane's status means the key arrived but nothing fits at the cursor. The list picks up new token names after you save colours or fonts in the Design view.
 
 ## Claude terminal
 
@@ -104,8 +104,27 @@ Every image in the Media Library, and what it costs the page.
 - **WebP quality** (top): 82 is balanced, 90 sharper and bigger, 60/70 smaller. New uploads use it at once. Images made at another quality show a **Re-make** button; re-making always starts from the original file, so switching from 82 to 90 and back loses nothing.
 - **Delete several:** tick images (the box in a card's corner; Shift-click ticks a range, **Select all unused** ticks every unused one). The bar above the cards deletes the ticked ones. Images still used somewhere are never deleted: the bar says how many will be kept.
 - **+ Upload** opens WordPress's uploader. Alt text typed there is kept.
+- **Choosing an image for the page:** **Choose image** / **Change image** in the Selected panel (and an image property of a component copy) opens this Media view with a purple bar on top. Click an image, then **Use this image** in its details, or double-click it. **+ Upload** works here too: the new image is the one shown. **Cancel**, Esc or closing the view leaves the page as it was.
 
 Images further down a page load only when the visitor scrolls near them (lazy loading). Images in the first section under the header load straight away.
+
+## Design
+
+The Design icon on the left (palette) is the site's design system: the colours, fonts and text sizes every style uses, as tokens (named values you use in SCSS).
+
+- **Left:** the menus, Colors, Fonts and Text, with how many each has.
+- **Middle:** the board, the tokens drawn on their own. Click anything there to open it on the right.
+  - **Colors:** the palette, then a contrast grid: each colour as text on each colour as background. **AA** (4.5 and up) is fine for body text, **AAA** (7 and up) even better, **Large** (3 and up) only for big or bold text, a cross means hard to read.
+  - **Fonts:** each font with a line per weight it has files for, and how much they weigh.
+  - **Text:** pick a screen width (Phone, Tablet, Laptop, Desktop, or drag the slider): every size step is drawn at the size it has at that width, so you see them grow and shrink. Then each text style as a sample.
+- **Right:** the list. Each row shows the token, its code name, and how often your styles use it ("66 uses"; "unused" means nothing uses it yet; a style called h1-h6 or Body says "all <h2>"). Click a row to open it.
+- **Edit:** type the **Name**; **In SCSS** shows what you write in your styles (`$color-primary` or `var(--color-primary)`). The code name comes from the name until you save, then it is fixed, so renaming a token later never breaks your styles. Colours: click the square for a picker, or type #rgb / #rrggbb. The board follows as you type.
+- **Fonts:** search the catalogue (the free Google Fonts) and pick a family. Its regular weight downloads into the theme at once. Tick more weights (and italics) as you need them; each tick is one file, and the panel shows the total size. A page only downloads the weights it actually uses. **Fallback** is what shows while the file loads. **Use device fonts** goes back to a plain list of fonts already on the visitor's device. The files live in `themes/desk-theme/assets/fonts` and deploy with the theme, so visitors never call Google.
+- **Text sizes:** a scale of steps (XS to 5XL). Each has a phone size and a desktop size in px: the same number = a fixed size; different = it grows smoothly from 390 to 1280 px wide (the panel shows the CSS it writes). Use one in SCSS as `font-size: $text-xl;`. The block editor offers the same sizes. **Start with a standard scale** fills in a set close to the sizes your styles use now.
+- **Text styles:** a name for a mix of font, size, weight, line height, letter spacing and capitals, e.g. Heading 2. Use one in SCSS as `@include text-h2;`. The styles called Heading 1-6 (h1-h6) and Body are also the site's defaults: every `<h2>` gets Heading 2 unless the part's own SCSS says otherwise. **Start with standard styles** adds Heading 1-6, Body, Lead, Small and Label.
+- **Typed into your styles:** every font-size written by hand in your SCSS, with how many times and where (hover). **Use XL** swaps that value for the nearest step in every file, saved at once; then the whole site follows the scale. Save the design first. Files with unsaved changes in the code panes are left alone. Check the size it names: a 128 px headline swapped for 5XL becomes 72 px.
+- **Save** (or Ctrl+S while the view is open) writes `theme.json`, `design.json` (text styles) and the generated block in `styles/_tokens.scss` (your own lines there are kept), deletes font files no font uses any more, and reloads the canvas.
+- Changes you have not saved stay while you close the view and come back. **Remove** takes a token out on the next Save; if your styles still use it, Studio asks first, because those styles would stop compiling.
 
 ## Settings > Site
 

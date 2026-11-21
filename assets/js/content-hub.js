@@ -104,6 +104,30 @@
 			return false;
 		}
 
+		// The Selected panel's "Choose image": Media in picking mode. Resolves to
+		// { id, url, alt }, or null when cancelled (Cancel, or the view closed).
+		chooseImage() {
+			return new Promise( ( resolve ) => {
+				if ( this.tab !== 'media' && ! this.leave() ) {
+					resolve( null );
+					return;
+				}
+
+				this.media.cancelChoosing();
+				this.tab = 'media';
+				this.editing = null;
+				this.media.choose( { onUse: resolve, onCancel: () => resolve( null ) } );
+				this.media
+					.load()
+					.then( () => this.render() )
+					.catch( ( error ) => this.main.replaceChildren( el( 'p', 'ds-note', error.message || 'Could not load the images.' ) ) );
+			} );
+		}
+
+		cancelChoosing() {
+			this.media.cancelChoosing();
+		}
+
 		select( slug ) {
 			if ( slug !== this.current && this.leave() ) {
 				this.current = slug;

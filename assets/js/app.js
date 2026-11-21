@@ -122,15 +122,38 @@
 				},
 			} );
 
+			// Design: colors and fonts. Saving writes theme.json and _tokens.scss, and the Styles
+			// pane's suggestions pick up the new names. The canvas reloads (behind the page on show): font files reach the page through
+			// WordPress's @font-face from theme.json, not through main.css.
+			this.designView = new ds.DesignView( root.querySelector( '.ds-view[data-view="design"]' ), {
+				themeUrl: this.config.themeUrl,
+				onSaved: () => {
+					this.watcher.mute();
+					this.canvas.reload();
+					this.lastSig = null;
+					this.hints.loadTokens();
+				},
+				// A size step swapped into SCSS files: open panes, Structure and the canvas catch up.
+				onFiles: () => this.refresh(),
+			} );
+
 			this.bindChrome();
 
 			this.views = new ds.ViewScreens( root, this.sidePanels, ( name ) => {
 				if ( name === 'content' ) {
 					this.contentHub.load();
+				} else if ( name === 'design' ) {
+					this.designView.open();
 				} else {
 					( name === 'templates' ? this.templateView : this.fileView ).refresh();
 				}
 			} );
+			// Leaving Content while an image is being picked for the page cancels the pick.
+			this.views.onClose = ( name ) => {
+				if ( name === 'content' ) {
+					this.contentHub.cancelChoosing();
+				}
+			};
 			// The canvas follows unsaved edits as you type (files change only on Ctrl+S).
 			this.live = new ds.LivePreview( {
 				canvas: this.canvas,
@@ -632,24 +655,20 @@
 			} );
 		}
 
-		// WordPress's Media Library, for one image. Resolves to { id, url, alt } or null.
-		chooseImage() {
-			return new Promise( ( resolve ) => {
-				if ( ! window.wp || ! wp.media ) {
-					resolve( null );
-					return;
-				}
+		// One image for the page (Selected panel, component properties): Studio's own Media
+		// (Content > Media) in picking mode. Resolves to { id, url, alt } or null.
+		async chooseImage() {
+			const chosen = this.contentHub.chooseImage();
 
-				const frame = wp.media( { title: 'Choose an image', library: { type: 'image' }, multiple: false, button: { text: 'Use this image' } } );
-				let picked = null;
+			this.views.show( 'content' );
 
-				frame.on( 'select', () => {
-					const item = frame.state().get( 'selection' ).first().toJSON();
-					picked = { id: item.id, url: item.url, alt: item.alt || '' };
-				} );
-				frame.on( 'close', () => window.setTimeout( () => resolve( picked ), 0 ) );
-				frame.open();
-			} );
+			const image = await chosen;
+
+			if ( this.views.current === 'content' ) {
+				this.views.close();
+			}
+
+			return image;
 		}
 
 		// After a part row was deleted: if no page uses the part any more, offer to delete its files.
@@ -1027,13 +1046,6 @@
 			};
 			new ds.BlockInserter( root.querySelector( '#ds-inserts' ), this.editors, this.actions );
 
-			// Settings modal (Design: colors and fonts).
-			const design = new ds.DesignPanel( root.querySelector( '#ds-design' ), () => {
-				this.watcher.mute();
-				this.canvas.refreshStyles();
-				this.lastSig = null;
-				this.hints.loadTokens();
-			} );
 			// The Claude terminal; Studio starts its helper (Settings > Claude, or the Start button).
 			const terminal = new ds.Terminal(
 				root.querySelector( '#ds-terminal' ),
@@ -1042,12 +1054,12 @@
 			);
 			const site = new ds.SiteSettings( root.querySelector( '#ds-site' ) );
 			const claude = new ds.ClaudeSettings( root.querySelector( '#ds-claude-settings' ), terminal );
-			const panels = { design, site, claude };
+			const panels = { site, claude };
 			const closeSettings = () => {
 				modal.hidden = true;
 			};
 
-			// Settings tabs: Design, Site, Claude.
+			// Settings tabs: Site, Claude. (Design has its own view on the rail.)
 			const showTab = ( name ) => {
 				modal.querySelectorAll( '[data-settings-tab]' ).forEach( ( tab ) => tab.classList.toggle( 'is-active', tab.dataset.settingsTab === name ) );
 				modal.querySelectorAll( '[data-settings-panel]' ).forEach( ( panel ) => {
@@ -1060,7 +1072,7 @@
 
 			root.querySelector( '#ds-open-settings' ).addEventListener( 'click', () => {
 				modal.hidden = false;
-				showTab( 'design' );
+				showTab( 'site' );
 			} );
 			root.querySelector( '#ds-close-settings' ).addEventListener( 'click', closeSettings );
 			modal.addEventListener( 'pointerdown', ( event ) => {

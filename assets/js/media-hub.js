@@ -61,6 +61,34 @@
 			this.anchor = null; // the last ticked id (shift-click ticks the range from it)
 			this.loaded = false;
 			this.busy = '';
+			this.choosing = null; // { onUse(image), onCancel() } while an image is being picked for the page
+		}
+
+		// Picking mode: the Selected panel's "Choose image" opens Media to pick one.
+		// onUse({ id, url, alt }) or onCancel() ends it.
+		choose( handlers ) {
+			this.choosing = handlers;
+			this.picked.clear();
+		}
+
+		use( image ) {
+			const choosing = this.choosing;
+
+			this.choosing = null;
+
+			if ( choosing ) {
+				choosing.onUse( { id: image.id, url: image.url, alt: image.alt || '' } );
+			}
+		}
+
+		cancelChoosing() {
+			const choosing = this.choosing;
+
+			this.choosing = null;
+
+			if ( choosing ) {
+				choosing.onCancel();
+			}
 		}
 
 		async load() {
@@ -139,8 +167,19 @@
 			title.append( el( 'span', 'dashicons dashicons-format-image' ), el( 'span', '', 'Media' ) );
 			upload.type = 'button';
 			upload.addEventListener( 'click', async () => {
+				const before = new Set( this.images.map( ( image ) => image.id ) );
+
 				await this.chooseUpload();
-				await this.reload();
+				await this.load();
+
+				// While picking, the image just uploaded is the one on show.
+				const added = this.images.find( ( image ) => ! before.has( image.id ) );
+
+				if ( this.choosing && added ) {
+					this.selected = added.id;
+				}
+
+				this.rerender();
 			} );
 			head.append( title, this.qualityPicker(), upload );
 
@@ -150,8 +189,19 @@
 
 			left.append( this.summary(), this.grid() );
 			split.append( left, panel );
-			main.replaceChildren( head, split );
+			main.replaceChildren( ...( this.choosing ? [ this.chooseBar() ] : [] ), head, split );
 			this.details( panel );
+		}
+
+		// Picking mode: what is going on, and a way out.
+		chooseBar() {
+			const bar = el( 'div', 'ds-media__choosebar' );
+			const cancel = el( 'button', 'ds-btn', 'Cancel' );
+
+			cancel.type = 'button';
+			cancel.addEventListener( 'click', () => this.cancelChoosing() );
+			bar.append( el( 'span', '', 'Choose an image for the page: click one, then "Use this image" (or double-click it). Upload a new one with + Upload.' ), cancel );
+			return bar;
 		}
 
 		async reload() {
@@ -310,8 +360,16 @@
 				this.selected = image.id;
 				this.rerender();
 			} );
+			card.addEventListener( 'dblclick', () => {
+				if ( this.choosing ) {
+					this.use( image );
+				}
+			} );
 			card.addEventListener( 'keydown', ( event ) => {
-				if ( event.key === 'Enter' || event.key === ' ' ) {
+				if ( event.key === 'Enter' && this.choosing && this.selected === image.id ) {
+					event.preventDefault();
+					this.use( image );
+				} else if ( event.key === 'Enter' || event.key === ' ' ) {
 					event.preventDefault();
 					card.click();
 				}
@@ -392,6 +450,14 @@
 			const body = el( 'div', 'ds-itemed__body ds-media__body' );
 
 			head.append( el( 'span', 'ds-itemed__title', image.file ), actions );
+
+			if ( this.choosing ) {
+				const useIt = el( 'button', 'ds-btn ds-btn--primary', 'Use this image' );
+
+				useIt.type = 'button';
+				useIt.addEventListener( 'click', () => this.use( image ) );
+				actions.append( useIt );
+			}
 
 			// A button only when it would change something: not WebP yet, or made at another quality.
 			if ( this.canConvert && ( MediaHub.legacy( image ) || this.stale( image ) ) ) {
