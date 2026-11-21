@@ -165,7 +165,8 @@
 					const { src, alt, id } = changes.image;
 
 					if ( src !== undefined ) {
-						tag = ElementMarkup.setAttr( tag, 'src', src );
+						// No image = src="" (as the insert button writes it; WordPress then draws nothing).
+						tag = src ? ElementMarkup.setAttr( tag, 'src', src ) : ElementMarkup.setAttr( tag, 'src', null ).replace( /^<img\b/i, '<img src=""' );
 					}
 
 					if ( alt !== undefined ) {

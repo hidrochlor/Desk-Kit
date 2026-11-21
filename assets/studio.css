@@ -660,6 +660,12 @@ html.wp-toolbar {
 	margin-bottom: 10px;
 }
 
+.ds-props__imagebtns {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
 /* Styles locked until the section has a class. */
 .ds-slot__body {
 	position: relative;
@@ -4011,16 +4017,17 @@ li.CodeMirror-hint-active {
 	user-select: text;
 }
 
-.ds-board__head {
+/* Scoped: the Templates board uses the same head/title names. */
+.ds-tokens__board .ds-board__head {
 	max-width: 1100px;
 	margin: 22px auto 10px;
 }
 
-.ds-board__head:first-child {
+.ds-tokens__board .ds-board__head:first-child {
 	margin-top: 0;
 }
 
-.ds-board__title {
+.ds-tokens__board .ds-board__title {
 	margin: 0;
 	color: #fff;
 	font-size: 13px;

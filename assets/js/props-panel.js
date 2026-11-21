@@ -169,9 +169,26 @@
 				}
 			} );
 
+			// Remove: the picture goes, the block stays (empty, ready for another). The row's Delete
+			// removes the whole element.
+			const buttons = document.createElement( 'div' );
+
+			buttons.className = 'ds-props__imagebtns';
+			buttons.append( pick );
+
+			if ( image.src ) {
+				const remove = document.createElement( 'button' );
+
+				remove.type = 'button';
+				remove.className = 'ds-btn';
+				remove.textContent = 'Remove image';
+				remove.addEventListener( 'click', () => this.onChange( { image: { src: '', id: 0 } } ) );
+				buttons.append( remove );
+			}
+
 			this.commit( alt, () => ( { image: { alt: alt.value.trim() } } ), image.alt );
 
-			return [ preview, pick, this.field( 'Alt text', alt, 'Describe what matters in the image. Leave empty only if it is decoration.' ) ];
+			return [ preview, buttons, this.field( 'Alt text', alt, 'Describe what matters in the image. Leave empty only if it is decoration.' ) ];
 		}
 
 		ariaField( info ) {

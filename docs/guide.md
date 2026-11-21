@@ -106,6 +106,8 @@ Every image in the Media Library, and what it costs the page.
 - **Delete several:** tick images (the box in a card's corner; Shift-click ticks a range, **Select all unused** ticks every unused one). The bar above the cards deletes the ticked ones. Images still used somewhere are never deleted: the bar says how many will be kept.
 - **+ Upload** opens WordPress's uploader. Alt text typed there is kept.
 - **Choosing an image for the page:** **Choose image** / **Change image** in the Selected panel (and an image property of a component copy) opens this Media view with a purple bar on top. Click an image, then **Use this image** in its details, or double-click it. **+ Upload** works here too: the new image is the one shown. **Cancel**, Esc or closing the view leaves the page as it was.
+- **Removing an image:** **Remove image** in the Selected panel takes the picture out and keeps the empty image (pick another with **Choose image**). To remove the element itself, use the row's **Delete** in Structure (or the Delete key).
+- **Images and deploy:** your uploads folder deploys with the theme. On the server the image address is switched to the server's own (staging included) and its smaller sizes are found from the files, so nothing to do by hand. These images do not show in the server's Media Library.
 
 Images further down a page load only when the visitor scrolls near them (lazy loading). Images in the first section under the header load straight away.
 

@@ -18,7 +18,7 @@ A visual website builder that runs inside WordPress on your own laptop. It write
 
 **Your laptop (Local):** Studio plugin, Runtime plugin and the theme. This is the workshop. It has the editors, canvas, Claude terminal and Deploy button. The Studio plugin never goes online.
 
-**Hostinger (live site):** the theme and the Runtime plugin only. Your uploads must stay untouched; Phase 0 tests this. It receives files, never sends anything back.
+**Hostinger (live site):** the theme, the Runtime plugin and the laptop's uploads. Uploads made on the server must stay untouched; Phase 0 tests this. It receives files, never sends anything back.
 
 ## 4. Where the files live
 
@@ -33,7 +33,8 @@ One private GitHub repository per website, matching the site's wp-content folder
 - `plugins/desk-runtime/` — the Runtime plugin
   - `schema/` — post type and field definitions (JSON)
   - PHP code that registers them, allows cleaned SVG uploads and switches off the live Site Editor
-- **Never tracked:** `uploads/` (your media), `plugins/desk-studio/`, any other plugin, credentials, and the local `CLAUDE.md` (anything tracked deploys and would be public)
+- `uploads/` — the laptop's media (decided 21 Nov 2026: images in theme files point at uploads; Runtime's `Desk_Image_Addresses` gives them each server's address and builds their sizes from the files, since the server's database has no entry for them)
+- **Never tracked:** `plugins/desk-studio/`, any other plugin, credentials, and the local `CLAUDE.md` (anything tracked deploys and would be public)
 
 Studio has its own private repository, `hidrochlor/Desk-Studio`. On disk it sits inside the site folder at `plugins/desk-studio/` with its own `.git`. The site repository ignores it, so the two never mix. In VS Code, Source Control lists both. Commit each change in the repository it belongs to.
 
@@ -106,8 +107,9 @@ WordPress blocks SVG uploads by default because an SVG can hide a script. The Ru
 
 ## 12. Content and uploads
 
-- **Design files deploy; content does not.** Photos and listings added on the live site stay there. Photos added on your laptop stay on your laptop.
-- **Design images** (logo, icons, hero background) go inside the theme folder, so they deploy.
+- **Design files and the laptop's uploads deploy; content does not.** Posts and listings stay where they were made. Photos added on the live site stay there; photos added on your laptop are sent with each deploy (files only: they do not appear in the server's Media Library).
+- **Design images** (logo, icons, hero background) are picked from Media like any image; they reach the server with the uploads folder. Runtime rewrites their address (`themadcopywriter.local` -> the server, `/staging/` included) and builds srcset from the size files.
+- **Same file name on both sides:** a photo uploaded on the server with the same month folder and name as one from the laptop gets overwritten by the deploy (or, depending on how Hostinger pulls, the deploy stops on it). Check the deploy log after the first push with uploads.
 - **Live edits never reach Studio.** Studio sends one way. To test with real data, copy the live database and uploads down to Local as a separate step, added later.
 - **Risk: a deploy could delete uploads.** Some Git deploys only add and overwrite files. Others make the live folder match the repository exactly, which deletes anything not in it. Tested on the staging copy on 19 Nov 2026: the deploy added the theme and the Runtime plugin and left uploads and other plugins in place. Repeat this on the live site, with a fresh backup, before the real rebuild.
 
