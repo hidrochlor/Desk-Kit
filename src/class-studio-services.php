@@ -77,15 +77,11 @@ class Desk_Studio_Services {
 	}
 
 	public function deploy() {
-		return $this->once( 'deploy', fn() => new Desk_Studio_Deploy( new Desk_Studio_Git(), $this->compiler() ) );
-	}
-
-	public function content_push() {
-		return $this->once( 'content_push', fn() => new Desk_Studio_Content_Push( $this->deploy() ) );
+		return $this->once( 'deploy', fn() => new Desk_Studio_Deploy( new Desk_Studio_Git(), $this->compiler(), new Desk_Studio_Content_Export() ) );
 	}
 
 	public function deploy_api() {
-		return $this->once( 'deploy_api', fn() => new Desk_Studio_Deploy_Api( $this->deploy(), $this->content_push() ) );
+		return $this->once( 'deploy_api', fn() => new Desk_Studio_Deploy_Api( $this->deploy() ) );
 	}
 
 	public function build_api() {

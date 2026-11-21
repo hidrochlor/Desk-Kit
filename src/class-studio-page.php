@@ -113,7 +113,6 @@ class Desk_Studio_Page {
 			'terminal',
 			'claude-settings',
 			'deploy-settings',
-			'content-push',
 			'deploy-panel',
 			'app',
 		);
@@ -273,7 +272,6 @@ class Desk_Studio_Page {
 				</div>
 				<div class="ds-deploy" id="ds-deploy-panel" hidden>
 					<header class="ds-deploy__head">
-						<nav class="ds-deploy__tabs"><button type="button" class="is-active" data-deploy-tab="files">Files</button><button type="button" data-deploy-tab="content">Content</button></nav>
 						<span class="ds-deploy__title">Deploy to staging</span>
 						<span class="ds-deploy__pill"></span>
 						<button type="button" class="ds-iconbtn ds-deploy__close" title="Close (Esc)"><?php echo $icons['close']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
@@ -383,13 +381,6 @@ class Desk_Studio_Page {
 									<p class="ds-design__help">Hostinger copies every push to <code>main</code> into the staging site's <code>wp-content</code>, usually within seconds. Studio reads this address to see that a deploy arrived.</p>
 									<label class="ds-dset__label">Staging address</label>
 									<div class="ds-dset__row"><input type="url" class="ds-dset__input ds-dset__staging" placeholder="https://your-site.com/staging" spellcheck="false"><button type="button" class="ds-btn ds-dset__check-staging">Check</button></div>
-									<div class="ds-dset__signin">
-										<label class="ds-dset__label">WordPress user on staging (an administrator), for content push</label>
-										<input type="text" class="ds-dset__input ds-dset__staging-user" autocomplete="off" spellcheck="false">
-										<label class="ds-dset__label">Application Password <span class="ds-dset__passnote" data-pass="staging"></span></label>
-										<input type="password" class="ds-dset__input ds-dset__staging-pass" autocomplete="new-password" spellcheck="false">
-										<p class="ds-design__help">In that site's WordPress: Users &gt; Profile &gt; Application Passwords, name it "Desk Studio", press Add, paste it here. Kept in this laptop's database only. Revoke it there any time.</p>
-									</div>
 								</div>
 								<div class="ds-dset__card">
 									<div class="ds-dset__cardhead"><strong>Live site</strong><span class="ds-deploy__pill" data-pill="live"></span></div>
@@ -398,25 +389,19 @@ class Desk_Studio_Page {
 									<div class="ds-dset__live-fields" hidden>
 										<label class="ds-dset__label">Live address</label>
 										<div class="ds-dset__row"><input type="url" class="ds-dset__input ds-dset__live" placeholder="https://your-site.com" spellcheck="false"><button type="button" class="ds-btn ds-dset__check-live">Check</button></div>
-										<div class="ds-dset__signin">
-										<label class="ds-dset__label">WordPress user on live (an administrator), for content push</label>
-										<input type="text" class="ds-dset__input ds-dset__live-user" autocomplete="off" spellcheck="false">
-										<label class="ds-dset__label">Application Password <span class="ds-dset__passnote" data-pass="live"></span></label>
-										<input type="password" class="ds-dset__input ds-dset__live-pass" autocomplete="new-password" spellcheck="false">
-										<p class="ds-design__help">In that site's WordPress: Users &gt; Profile &gt; Application Passwords, name it "Desk Studio", press Add, paste it here. Kept in this laptop's database only. Revoke it there any time.</p>
-									</div>
 									</div>
 								</div>
 								<h3>What a deploy sends</h3>
 								<div class="ds-dset__sends">
-									<div><span>Theme and compiled CSS</span><span class="ds-deploy__pill is-ok">sent</span></div>
-									<div><span>Runtime plugin, its settings, post types and fields</span><span class="ds-deploy__pill is-ok">sent</span></div>
-									<div><span>Uploads (images added on this laptop)</span><span class="ds-deploy__pill is-ok">sent</span></div>
-									<div><span>Deleted uploads</span><span class="ds-deploy__pill">kept on the server unless ticked</span></div>
-									<div><span>Content: pages, Content hub items, Media Library entries</span><span class="ds-deploy__pill">Content tab, when you choose</span></div>
-									<div><span>Blog posts, comments, form entries made on the server</span><span class="ds-deploy__pill">never touched</span></div>
+									<label><span><strong>Theme</strong> templates, parts, components, styles (compiled CSS), fonts</span><input type="checkbox" data-send="theme"></label>
+									<label><span><strong>Runtime plugin</strong> post types, fields, site settings</span><input type="checkbox" data-send="runtime"></label>
+									<label><span><strong>Pages</strong> their text, as written here</span><input type="checkbox" data-send="pages"></label>
+									<label><span><strong>Posts</strong> blog posts written here</span><input type="checkbox" data-send="posts"></label>
+									<label><span><strong>Content hub items</strong> cars, properties… with their fields</span><input type="checkbox" data-send="items"></label>
+									<label><span><strong>Uploads</strong> image files added here (theme and item images need them on the server)</span><input type="checkbox" data-send="uploads"></label>
 									<div><span>Studio plugin</span><span class="ds-deploy__pill">never sent</span></div>
 								</div>
+								<p class="ds-design__help">Pages, posts and items travel as files in <code>desk-content/</code>; Runtime on the server reads them in after the deploy. Only what was made here is updated there: blog posts, comments and form entries made on the server are never touched, and nothing is deleted. Something switched off waits here until you switch it on.</p>
 								<details class="ds-dset__help">
 									<summary>Set up Hostinger once</summary>
 									<ol>

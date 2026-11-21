@@ -45,6 +45,7 @@
 	const GROUPS = [
 		[ 'theme', 'Theme', 'themes/desk-theme/' ],
 		[ 'runtime', 'Runtime plugin', 'plugins/desk-runtime/' ],
+		[ 'content', 'Content', 'desk-content/' ],
 		[ 'uploads', 'Uploads', 'uploads/' ],
 		[ 'other', 'Other', '' ],
 	];
@@ -70,18 +71,6 @@
 			this.pill = root.querySelector( '.ds-deploy__pill' );
 			this.body = root.querySelector( '.ds-deploy__body' );
 			this.foot = root.querySelector( '.ds-deploy__foot' );
-
-			// Files (Git: theme, Runtime, uploads) | Content (pages, items, Media Library entries).
-			this.tab = 'files';
-			this.content = new ds.ContentPush( this );
-			this.tabs = root.querySelectorAll( '[data-deploy-tab]' );
-			this.tabs.forEach( ( tab ) => tab.addEventListener( 'click', () => {
-				if ( ! this.busy && tab.dataset.deployTab !== this.tab ) {
-					this.tab = tab.dataset.deployTab;
-					this.tabs.forEach( ( other ) => other.classList.toggle( 'is-active', other === tab ) );
-					this.load();
-				}
-			} ) );
 
 			button.addEventListener( 'click', () => ( root.hidden ? this.open() : this.close() ) );
 			root.querySelector( '.ds-deploy__close' ).addEventListener( 'click', () => this.close() );
@@ -115,11 +104,6 @@
 			this.stopVerify();
 			this.result = null;
 			this.steps = null;
-
-			if ( this.tab === 'content' ) {
-				this.content.load();
-				return;
-			}
 
 			this.setPill( 'Checking…', '' );
 			this.title.textContent = 'Deploy to staging';
@@ -179,12 +163,38 @@
 			const parts = [ this.pipelineLine(), this.checkList( checks ) ];
 
 			GROUPS.forEach( ( [ key, label, prefix ] ) => {
-				const files = review.files.filter( ( file ) => file.group === key );
+				const files = review.files.filter( ( file ) => file.group === key && ! file.held );
 
 				if ( files.length ) {
 					parts.push( this.fileGroup( label, prefix, files ) );
 				}
 			} );
+
+			// Switched off in Settings > Deploy: they wait here.
+			const held = review.files.filter( ( file ) => file.held );
+
+			if ( held.length ) {
+				const counts = {};
+				const line = el( 'p', 'ds-deploy__note' );
+				const link = el( 'button', 'ds-deploy__link', 'Settings > Deploy' );
+
+				held.forEach( ( file ) => {
+					const name = file.label ? file.label + 's' : GROUPS.find( ( group ) => group[ 0 ] === file.group )[ 1 ];
+
+					counts[ name ] = ( counts[ name ] || 0 ) + 1;
+				} );
+				link.type = 'button';
+				link.addEventListener( 'click', () => {
+					this.close();
+					this.hooks.openSettings();
+				} );
+				line.append(
+					document.createTextNode( 'Not sent, switched off in ' ),
+					link,
+					document.createTextNode( ': ' + Object.entries( counts ).map( ( [ name, count ] ) => count + ' ' + name.toLowerCase() ).join( ', ' ) + '. They wait here.' )
+				);
+				parts.push( line );
+			}
 
 			if ( review.unpushed.length ) {
 				const box = this.box( 'Commits not sent yet', review.unpushed.length + ( review.unpushed.length === 1 ? ' commit' : ' commits' ) );
@@ -298,17 +308,18 @@
 
 		fileGroup( label, prefix, files ) {
 			const total = files.reduce( ( sum, file ) => sum + file.size, 0 );
-			const meta = files.length + ( files.length === 1 ? ' file' : ' files' ) + ( prefix === 'uploads/' && total ? ' · ' + bytes( total ) : '' );
+			const unit = prefix === 'desk-content/' ? [ ' item', ' items' ] : [ ' file', ' files' ];
+			const meta = files.length + ( files.length === 1 ? unit[ 0 ] : unit[ 1 ] ) + ( prefix === 'uploads/' && total ? ' · ' + bytes( total ) : '' );
 			const box = this.box( label, meta );
 
 			files.forEach( ( file ) => {
 				const deletedUpload = file.group === 'uploads' && file.state === 'D';
 				const row = el( 'div', 'ds-deploy__file' + ( deletedUpload ? ' is-deleted-upload' : '' ) );
 
-				row.append(
-					el( 'span', 'ds-deploy__state is-' + file.state, file.state ),
-					el( 'span', 'ds-deploy__path', prefix && file.path.startsWith( prefix ) ? file.path.slice( prefix.length ) : file.path )
-				);
+				// Content files show what they hold ("Car · Toyota Corolla"), not their file name.
+				const name = file.title !== undefined ? ( file.label || '' ) + ' · ' + ( file.title || '(no title)' ) : prefix && file.path.startsWith( prefix ) ? file.path.slice( prefix.length ) : file.path;
+
+				row.append( el( 'span', 'ds-deploy__state is-' + file.state, file.state ), el( 'span', 'ds-deploy__path', name ) );
 				row.title = file.path;
 
 				if ( deletedUpload ) {

@@ -310,13 +310,27 @@ class Desk_Studio_Content_Export {
 	public function labels() {
 		$labels = array();
 		$dir    = self::dir();
+		$names  = array(
+			'media' => 'Image',
+			'page'  => 'Page',
+			'post'  => 'Post',
+		);
+
+		// Content hub types by their singular name ("Car").
+		foreach ( glob( WP_CONTENT_DIR . '/plugins/desk-runtime/schema/post-types/*.json' ) ? glob( WP_CONTENT_DIR . '/plugins/desk-runtime/schema/post-types/*.json' ) : array() as $file ) {
+			$data = json_decode( (string) file_get_contents( $file ), true );
+
+			if ( is_array( $data ) && ! empty( $data['slug'] ) ) {
+				$names[ $data['slug'] ] = (string) ( $data['singular'] ?? $data['slug'] );
+			}
+		}
 
 		foreach ( glob( $dir . '/*/*.php' ) ? glob( $dir . '/*/*.php' ) : array() as $file ) {
 			$data = self::read( $file );
 			$type = basename( dirname( $file ) );
 
 			$labels[ self::DIR . '/' . $type . '/' . basename( $file ) ] = array(
-				'label' => 'media' === $type ? 'Image' : ( 'page' === $type ? 'Page' : ( 'post' === $type ? 'Post' : ucfirst( $type ) ) ),
+				'label' => $names[ $type ] ?? ucfirst( $type ),
 				'title' => 'media' === $type ? (string) ( $data['file'] ?? '' ) : (string) ( $data['title'] ?? '' ),
 			);
 		}

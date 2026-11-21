@@ -32,16 +32,33 @@ class Desk_Studio_Deploy {
 	const GROUPS = array(
 		'themes/desk-theme/'    => array( 'theme', 'Theme' ),
 		'plugins/desk-runtime/' => array( 'runtime', 'Runtime plugin' ),
+		'desk-content/'         => array( 'content', 'Content' ),
 		'uploads/'              => array( 'uploads', 'Uploads' ),
+	);
+
+	/**
+	 * Settings > Deploy switches: what a deploy sends. All on except uploads (Victor).
+	 * Pages, posts and items are written into desk-content/ and read in by Runtime on the server.
+	 */
+	const SENDS = array(
+		'theme'   => true,
+		'runtime' => true,
+		'pages'   => true,
+		'posts'   => true,
+		'items'   => true,
+		'uploads' => false,
 	);
 
 	private $git;
 	private $compiler;
+	private $content;
 	private $branch;
+	private $labels = array();
 
-	public function __construct( Desk_Studio_Git $git, Desk_Studio_Compiler $compiler ) {
+	public function __construct( Desk_Studio_Git $git, Desk_Studio_Compiler $compiler, Desk_Studio_Content_Export $content ) {
 		$this->git      = $git;
 		$this->compiler = $compiler;
+		$this->content  = $content;
 	}
 
 	// ---- Settings (this laptop only: a WordPress option, not a file in the repo) ----
@@ -57,55 +74,32 @@ class Desk_Studio_Deploy {
 			}
 		}
 
-		return array_merge(
-			array(
-				'stagingUrl'  => '',
-				'liveUrl'     => '',
-				'liveOn'      => false,
-				// Content push signs in to the server's WordPress with an Application Password.
-				'stagingUser' => '',
-				'stagingPass' => '',
-				'liveUser'    => '',
-				'livePass'    => '',
-			),
-			is_array( $saved ) ? $saved : array()
+		$sends = isset( $saved['sends'] ) && is_array( $saved['sends'] ) ? $saved['sends'] : array();
+
+		return array(
+			'stagingUrl' => (string) ( $saved['stagingUrl'] ?? '' ),
+			'liveUrl'    => (string) ( $saved['liveUrl'] ?? '' ),
+			'liveOn'     => ! empty( $saved['liveOn'] ),
+			'sends'      => array_map( 'boolval', array_merge( self::SENDS, array_intersect_key( $sends, self::SENDS ) ) ),
 		);
 	}
 
-	/** The settings for the browser: passwords never leave PHP, only whether one is saved. */
+	/** What the browser sees (the same: nothing secret is stored). */
 	public function public_settings() {
-		$values = $this->settings();
-
-		foreach ( array( 'staging', 'live' ) as $target ) {
-			$values[ $target . 'PassSet' ] = '' !== $values[ $target . 'Pass' ];
-			unset( $values[ $target . 'Pass' ] );
-		}
-
-		return $values;
+		return $this->settings();
 	}
 
 	/**
-	 * Empty password fields keep the saved password; "-" removes it.
-	 *
-	 * @return array|WP_Error The saved settings (public view).
+	 * @return array|WP_Error The saved settings.
 	 */
 	public function save_settings( $input ) {
 		$values = $this->settings();
 
-		foreach ( array( 'stagingUser', 'liveUser' ) as $key ) {
-			if ( isset( $input[ $key ] ) ) {
-				$values[ $key ] = sanitize_user( (string) $input[ $key ] );
-			}
-		}
-
-		foreach ( array( 'stagingPass', 'livePass' ) as $key ) {
-			$pass = isset( $input[ $key ] ) ? trim( (string) $input[ $key ] ) : '';
-
-			if ( '-' === $pass ) {
-				$values[ $key ] = '';
-			} elseif ( '' !== $pass ) {
-				// Application Passwords are shown in groups of four; WordPress accepts them with or without spaces.
-				$values[ $key ] = preg_replace( '/\s+/', '', $pass );
+		if ( isset( $input['sends'] ) && is_array( $input['sends'] ) ) {
+			foreach ( self::SENDS as $key => $default ) {
+				if ( array_key_exists( $key, $input['sends'] ) ) {
+					$values['sends'][ $key ] = (bool) $input['sends'][ $key ];
+				}
 			}
 		}
 
@@ -332,16 +326,72 @@ class Desk_Studio_Deploy {
 				$state = 'M';
 			}
 
-			$full    = $this->git->dir() . '/' . $path;
-			$files[] = array(
+			$full  = $this->git->dir() . '/' . $path;
+			$entry = array(
 				'path'  => $path,
 				'state' => $state,
 				'size'  => 'D' !== $state && is_file( $full ) ? (int) filesize( $full ) : 0,
 				'group' => $this->group_of( $path ),
+				'held'  => ! $this->sends_path( $path ),
 			);
+
+			if ( isset( $this->labels[ $path ] ) ) {
+				$entry['label'] = $this->labels[ $path ]['label'];
+				$entry['title'] = $this->labels[ $path ]['title'];
+			}
+
+			$files[] = $entry;
 		}
 
 		return $files;
+	}
+
+	/** Does a deploy send this path, by the Settings > Deploy switches? */
+	private function sends_path( $path ) {
+		$sends = $this->settings()['sends'];
+
+		if ( self::MARK === $path ) {
+			return true;
+		}
+
+		if ( 0 === strpos( $path, 'themes/desk-theme/' ) ) {
+			return $sends['theme'];
+		}
+
+		if ( 0 === strpos( $path, 'plugins/desk-runtime/' ) ) {
+			return $sends['runtime'];
+		}
+
+		if ( 0 === strpos( $path, 'uploads/' ) ) {
+			return $sends['uploads'];
+		}
+
+		if ( preg_match( '#^desk-content/([^/]+)/#', $path, $match ) ) {
+			if ( 'page' === $match[1] ) {
+				return $sends['pages'];
+			}
+
+			if ( 'post' === $match[1] ) {
+				return $sends['posts'];
+			}
+
+			// Image entries go with any content; Runtime skips files the server does not have.
+			return 'media' === $match[1] ? ( $sends['pages'] || $sends['posts'] || $sends['items'] ) : $sends['items'];
+		}
+
+		return true;
+	}
+
+	/** Writes the content files for the kinds switched on (before listing or sending). */
+	private function export_content() {
+		$sends        = $this->settings()['sends'];
+		$this->labels = $this->content->export(
+			array(
+				'pages' => $sends['pages'],
+				'posts' => $sends['posts'],
+				'items' => $sends['items'],
+			)
+		);
 	}
 
 	private function group_of( $path ) {
@@ -406,13 +456,14 @@ class Desk_Studio_Deploy {
 			}
 		}
 
+		$this->export_content();
 		$files = $this->changes();
 
 		if ( is_wp_error( $files ) ) {
 			return $files;
 		}
 
-		$lint = $this->lint( $files );
+		$lint = $this->lint( array_filter( $files, static fn( $file ) => ! $file['held'] ) );
 
 		if ( $lint['count'] ) {
 			$checks[] = $this->check_row( 'php', ! $lint['errors'], 'PHP syntax checked (' . $lint['count'] . ' file' . ( 1 === $lint['count'] ? '' : 's' ) . ')', implode( "\n", $lint['errors'] ) );
@@ -427,12 +478,12 @@ class Desk_Studio_Deploy {
 		$deleted = array_values(
 			array_map(
 				static fn( $file ) => $file['path'],
-				array_filter( $files, static fn( $file ) => 'uploads' === $file['group'] && 'D' === $file['state'] )
+				array_filter( $files, static fn( $file ) => 'uploads' === $file['group'] && 'D' === $file['state'] && ! $file['held'] )
 			)
 		);
 
 		$unpushed = $this->unpushed();
-		$sending  = array_filter( $files, static fn( $file ) => ! ( 'uploads' === $file['group'] && 'D' === $file['state'] ) );
+		$sending  = array_filter( $files, static fn( $file ) => ! $file['held'] && ! ( 'uploads' === $file['group'] && 'D' === $file['state'] ) );
 		$blocked  = array_filter( $checks, static fn( $check ) => ! $check['ok'] );
 
 		return array(
@@ -470,7 +521,8 @@ class Desk_Studio_Deploy {
 		$php = is_file( $cli ) ? $cli : PHP_BINARY;
 
 		foreach ( $files as $file ) {
-			if ( 'D' === $file['state'] || ! preg_match( '/\.php$/', $file['path'] ) ) {
+			// Content files are data behind an exit, not code.
+			if ( 'D' === $file['state'] || ! preg_match( '/\.php$/', $file['path'] ) || 'content' === $file['group'] ) {
 				continue;
 			}
 
@@ -515,8 +567,21 @@ class Desk_Studio_Deploy {
 		$uploads = 0;
 
 		foreach ( $files as $file ) {
+			if ( $file['held'] ) {
+				continue;
+			}
+
 			if ( 'uploads' === $file['group'] ) {
 				$uploads += 'D' === $file['state'] ? 0 : 1;
+				continue;
+			}
+
+			// Content: the item's title ("Toyota Corolla"), not its file name.
+			if ( 'content' === $file['group'] ) {
+				if ( ! empty( $file['title'] ) && 'Image' !== ( $file['label'] ?? '' ) ) {
+					$names['content'][ $file['title'] ] = true;
+				}
+
 				continue;
 			}
 
@@ -526,12 +591,14 @@ class Desk_Studio_Deploy {
 			}
 
 			$name = preg_replace( '/^_/', '', pathinfo( $file['path'], PATHINFO_FILENAME ) );
+			$name = '' !== $name ? $name : basename( $file['path'] );
 			$names[ $file['group'] ][ $name ] = true;
 		}
 
 		$labels = array(
 			'theme'   => 'Theme',
 			'runtime' => 'Runtime',
+			'content' => 'Content',
 			'other'   => 'Other',
 		);
 		$parts  = array();
@@ -659,12 +726,15 @@ class Desk_Studio_Deploy {
 			return $this->error( 'GitHub has commits this laptop does not have. Pull in VS Code first.' );
 		}
 
-		$files = $this->changes();
+		$this->export_content();
+		$all = $this->changes();
 
-		if ( is_wp_error( $files ) ) {
-			return $files;
+		if ( is_wp_error( $all ) ) {
+			return $all;
 		}
 
+		$held  = array_values( array_map( static fn( $file ) => $file['path'], array_filter( $all, static fn( $file ) => $file['held'] ) ) );
+		$files = array_values( array_filter( $all, static fn( $file ) => ! $file['held'] ) );
 		$lint  = $this->lint( $files );
 		$sizes = $this->sizes( $files );
 
@@ -694,6 +764,13 @@ class Desk_Studio_Deploy {
 		if ( is_wp_error( $add ) ) {
 			return $add;
 		}
+
+		// Switched off in Settings > Deploy: left out of this commit, still waiting here.
+		foreach ( array_chunk( $held, 40 ) as $chunk ) {
+			$this->git->run( array_merge( array( 'reset', '-q', 'HEAD', '--' ), $chunk ) );
+		}
+
+		$keep = array();
 
 		if ( ! $remove_deleted ) {
 			$keep = array_values(
@@ -816,8 +893,9 @@ class Desk_Studio_Deploy {
 			return $files;
 		}
 
-		// Deleted uploads kept on the server stay a local change for good; they do not count.
-		$files = array_filter( $files, static fn( $file ) => ! ( 'uploads' === $file['group'] && 'D' === $file['state'] ) );
+		// Deleted uploads kept on the server, and anything switched off in Settings, stay local
+		// changes for good; they do not count.
+		$files = array_filter( $files, static fn( $file ) => ! $file['held'] && ! ( 'uploads' === $file['group'] && 'D' === $file['state'] ) );
 
 		if ( $files || $this->unpushed() ) {
 			return $this->error( 'There are changes not sent yet. Deploy them first, then go back.' );

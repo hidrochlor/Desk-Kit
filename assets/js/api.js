@@ -163,10 +163,6 @@
 		deployPromote: ( confirm ) => call( { path: NS + '/deploy/promote', method: 'POST', data: { confirm } } ),
 		deployBack: ( sha ) => call( { path: NS + '/deploy/back', method: 'POST', data: { sha } } ),
 
-		// Content push (target: staging | live). review -> { items, media, gone }; send one batch.
-		contentHello: ( target ) => call( { path: NS + '/deploy/content/hello', method: 'POST', data: { target } } ),
-		contentReview: ( target ) => call( { path: NS + '/deploy/content/review', method: 'POST', data: { target } } ),
-		contentSend: ( target, kind, uids, confirm ) => call( { path: NS + '/deploy/content/send', method: 'POST', data: { target, kind, uids, confirm } } ),
 
 		// What is selected, for Claude.
 		saveSelection: ( data ) => call( { path: NS + '/selection', method: 'POST', data } ),

@@ -4872,76 +4872,35 @@ li.CodeMirror-hint-active {
 	text-align: right;
 }
 
-/* Deploy panel: Files | Content tabs, the Staging | Live switch, the send progress bar. */
-.ds-deploy__tabs,
-.ds-deploy__seg {
-	display: inline-flex;
-	flex: none;
-	gap: 2px;
-	padding: 2px;
-	border-radius: 7px;
-	background: var(--bg);
-}
-
-.ds-deploy__tabs button,
-.ds-deploy__seg .ds-btn {
-	padding: 2px 10px;
-	border: 0;
-	border-radius: 5px;
-	background: transparent;
-	color: var(--muted);
-	font: inherit;
-	font-size: 12px;
-	font-weight: 500;
+/* Settings > Deploy: the switches for what a deploy sends. */
+.ds-dset__sends > label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 7px 12px;
 	cursor: pointer;
 }
 
-.ds-deploy__tabs button.is-active,
-.ds-deploy__seg .ds-btn.is-active {
+.ds-dset__sends > label + *,
+.ds-dset__sends > div + * {
+	border-top: 1px solid var(--line);
+}
+
+.ds-dset__sends > label:hover {
 	background: var(--raised);
-	color: #fff;
 }
 
-.ds-deploy__seg {
-	align-self: flex-start;
-}
-
-.ds-deploy__seg .ds-btn:disabled {
-	opacity: 0.45;
-	cursor: default;
-}
-
-.ds-deploy__title {
+.ds-dset__sends span {
 	color: var(--muted);
-	font-size: 12px;
-	font-weight: 500;
 }
 
-.ds-deploy__bar {
-	height: 6px;
-	border-radius: 3px;
-	background: var(--raised);
-	overflow: hidden;
+.ds-dset__sends strong {
+	margin-right: 6px;
+	color: var(--text);
+	font-weight: 600;
 }
 
-.ds-deploy__bar span {
-	display: block;
-	width: 0;
-	height: 100%;
-	background: var(--accent);
-	transition: width 0.3s;
-}
-
-.ds-dset__signin {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	width: 100%;
-	margin-top: 6px;
-	padding-top: 8px;
-	border-top: 1px dashed var(--line);
-}
-
-.ds-dset__passnote {
-	color: var(--ok);
+.ds-dset__sends + .ds-design__help {
+	margin-top: 8px;
 }

@@ -137,25 +137,20 @@ Switches for the site itself. They are saved in `plugins/desk-runtime/settings.j
 
 ## Deploy (cloud icon, bottom right)
 
-Your site travels in two parts. You set things up once in **Settings > Deploy**:
-- **Staging address:** the site's address, e.g. `https://your-site.hostingersite.com`. Pasting an admin page is fine: Studio keeps only the address.
-- **WordPress user and Application Password** (for content): in that site's WordPress go to Users > Profile > Application Passwords, name it "Desk Studio", press Add and paste it here. Press **Check**: it should say "signed in as" your user.
+Set it up once in **Settings > Deploy**:
+- **Staging address:** the site's address, e.g. `https://your-site.hostingersite.com`. Pasting an admin page is fine: Studio keeps only the address. Press **Check**.
+- **What a deploy sends:** switches for Theme, Runtime plugin, Pages, Posts, Content hub items (on) and Uploads (off). Switch Uploads on when you added images the server needs (theme images, item images). Anything switched off waits on the laptop until you switch it on.
 - **Live:** tick "Live is set up on Hostinger" only once the live site has its own Git connection (branch `live`).
 
-**Files tab** (theme, Runtime plugin, uploads):
-1. Save your work. Click the cloud icon. Studio checks everything and lists the changed files.
+Deploying:
+1. Save your work. Click the cloud icon. Studio checks everything and lists what goes: theme files, and your pages and items by name.
 2. Read the message (filled in for you), then **Deploy to staging**.
-3. Wait for "Hostinger updated staging". Then **View staging site**.
+3. Wait for "Hostinger updated staging". Then **View staging site**. The first page you open after a deploy reads in the pages and items (it can take a second).
 4. When staging is right: **Promote to live…**, type `live`, **Send to live**.
 - **Go back** (Recent deploys): undoes the newest deploy with a new version and sends it to staging. Live changes only when you promote.
+- Sending again updates the same pages and items; it never makes copies. An empty page with the same address on the server (About, Contact) is filled in, not doubled.
+- Blog posts, comments and form entries made on the server are never touched, and nothing is deleted there. A page or item you delete here stays on the server; delete it there by hand.
 - Deleted images stay on the server unless you tick "also remove deleted uploads".
-
-**Content tab** (pages, Content hub items, Media Library entries):
-1. Deploy files first, so the server has the newest Runtime and the image files.
-2. Pick Staging or Live. Studio lists what is new or changed since the last send.
-3. **Send N to staging** (for live, type `live` first).
-- Sending again updates the same items; it never makes copies. Blog posts, comments and form entries made on the server are never touched, and nothing is deleted there.
-- Images listed as "not on the server yet" need a files deploy first.
 
 ## Lean page output
 
