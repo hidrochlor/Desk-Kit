@@ -105,7 +105,8 @@ function writeClaudeNotes( wpContent ) {
 		say( '  notes     CLAUDE.md already there, kept as it is' );
 		return;
 	}
-	fs.writeFileSync( file, '@' + path.join( KIT, 'studio', 'CLAUDE.md' ).split( path.sep ).join( '/' ) + '\n' );
+	// Then the theme's own build rules (tokens first, BEM, plain blocks), which ship with the theme.
+	fs.writeFileSync( file, '@' + path.join( KIT, 'studio', 'CLAUDE.md' ).split( path.sep ).join( '/' ) + '\n@themes/desk-theme/CLAUDE.md\n' );
 	say( '  notes     CLAUDE.md points Claude Code at Studio\'s notes' );
 }
 

@@ -99,6 +99,13 @@
 
 			const text = this.pane().value();
 			const nodes = ds.BlockParser.parse( text );
+
+			// Inside a part whose element the template draws: at the end of the part file.
+			if ( where.inside && where.whole ) {
+				const markup = snippet( nodes, null, where.file, text );
+				return markup ? this.write( where.file, text, [], { at: text.trimEnd().length, gap: true }, markup ) : false;
+			}
+
 			const target = ds.BlockParser.findLine( nodes, where.line );
 
 			if ( ! target ) {
@@ -325,7 +332,7 @@
 				spot = main ? BlockActions.insideEnd( text, main ) : { at: text.trimEnd().length, gap: true };
 			}
 
-			return this.write( '', text, [], spot, '<!-- wp:template-part {"slug":"' + name + '"} /-->' );
+			return this.write( '', text, [], spot, '<!-- wp:template-part ' + JSON.stringify( { slug: name, tagName: 'section' } ) + ' /-->' );
 		}
 
 		// ---- Move (drag and drop in Structure) ----
@@ -340,7 +347,7 @@
 				return 'An element cannot go inside itself.';
 			}
 
-			if ( position === 'inside' && ! target.inner ) {
+			if ( position === 'inside' && ( ! target.inner || target.inner.whole ) ) {
 				return 'Only sections and divs can hold other elements.';
 			}
 
@@ -518,6 +525,10 @@
 					return false;
 				}
 
+				if ( entry.owns ) {
+					return this.setPartClass( entry, cls );
+				}
+
 				if ( ! ( await this.app.openFile( entry.file ) ) ) {
 					return false;
 				}
@@ -574,14 +585,15 @@
 
 				const text = this.pane().value();
 				const nodes = ds.BlockParser.parse( text );
-				const root = entry.isPart ? ( nodes.length === 1 ? nodes[ 0 ] : null ) : ds.BlockParser.findLine( nodes, entry.line );
+				// A part whose element the template draws: the whole file is inside it.
+				const root = entry.owns ? { children: nodes, virtual: true } : entry.isPart ? ( nodes.length === 1 ? nodes[ 0 ] : null ) : ds.BlockParser.findLine( nodes, entry.line );
 
 				if ( ! root ) {
 					this.app.onMessage( 'Auto-BEM needs the part to have one outer element.' );
 					return false;
 				}
 
-				const has = ( node ) => BlockActions.htmlClass( text, node );
+				const has = ( node ) => ( node.virtual ? entry.cls : BlockActions.htmlClass( text, node ) );
 				const rootClass = has( root ) || block;
 				const base = BlockActions.base( rootClass );
 				const edits = [];
@@ -589,7 +601,10 @@
 				let unnamed = 0;
 
 				if ( ! has( root ) ) {
-					edits.push( BlockActions.addClass( text, root, rootClass ) );
+					if ( ! root.virtual ) {
+						edits.push( BlockActions.addClass( text, root, rootClass ) );
+					}
+
 					added.push( rootClass );
 				}
 
@@ -616,7 +631,9 @@
 
 				const unique = [ ...new Set( added ) ];
 
-				if ( ! edits.length ) {
+				const templateClass = root.virtual && ! entry.cls ? rootClass : '';
+
+				if ( ! edits.length && ! templateClass ) {
 					this.app.onMessage( unnamed ? 'Nothing to do: name the elements first (' + unnamed + ' without a name).' : 'Every element already has a class.' );
 					return false;
 				}
@@ -631,10 +648,70 @@
 				}
 
 				await this.pane().saveFile();
+
+				// The block class goes on the template part (the template draws the element).
+				if ( templateClass && ! ( await this.markerAttrs( entry, ( attrs ) => ( { ...attrs, className: templateClass } ) ) ) ) {
+					return false;
+				}
+
 				this.app.onDone( entry.file, entry.line );
 				this.app.onMessage( 'Auto-BEM: ' + unique.length + ' class' + ( unique.length === 1 ? '' : 'es' ) + ' added' + ( unnamed ? ', ' + unnamed + ' unnamed element' + ( unnamed === 1 ? '' : 's' ) + ' skipped.' : '.' ), false );
 				return true;
 			} );
+		}
+
+		// A part whose element the template draws: its class is the template part's className.
+		// Renaming also renames the part's elements (hero__title...) in its file and its styles.
+		async setPartClass( entry, cls ) {
+			if ( ! entry.cls ) {
+				const done = await this.markerAttrs( entry, ( attrs ) => ( { ...attrs, className: cls } ) );
+
+				if ( done ) {
+					this.app.onDone( entry.file, entry.line );
+				}
+
+				return done;
+			}
+
+			if ( ! ( await this.app.openFile( entry.file ) ) ) {
+				return false;
+			}
+
+			this.pane().replaceText( BlockActions.renameInHtml( this.pane().value(), entry.cls, cls ) );
+			await this.pane().saveFile();
+
+			if ( await this.app.openFile( entry.label ) ) {
+				this.pane().replaceText( BlockActions.renameInHtml( this.pane().value(), entry.cls, cls ) );
+				await this.pane().saveFile();
+			}
+
+			const styles = await this.app.styles( entry.label );
+
+			if ( styles ) {
+				styles.replaceText( BlockActions.renameInScss( styles.value(), entry.cls, cls ) );
+				await styles.saveFile();
+			}
+
+			this.app.onDone( entry.file, entry.line );
+			return true;
+		}
+
+		// Changes the attributes of the block at entry.file / entry.line (no queue: used inside run).
+		async markerAttrs( entry, change ) {
+			if ( ! ( await this.app.openFile( entry.file ) ) ) {
+				return false;
+			}
+
+			const text = this.pane().value();
+			const node = ds.BlockParser.findLine( ds.BlockParser.parse( text ), entry.line );
+
+			if ( ! node ) {
+				return false;
+			}
+
+			this.pane().replaceText( text.slice( 0, node.start ) + ds.BlockSync.marker( node.name, change( { ...node.attrs } ), node.selfClosing ) + text.slice( node.openEnd ) );
+			await this.pane().saveFile();
+			return true;
 		}
 
 		// The first own (not WordPress) class on a block's HTML tag, read from the HTML itself.

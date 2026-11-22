@@ -99,13 +99,12 @@ class Desk_Studio_Parts {
 			return new WP_Error( 'desk_studio_exists', '"' . $name . '" is already a component.', array( 'status' => 409 ) );
 		}
 
-		// A bare section: no classes, no styles. Build the structure, name the rows, then Auto-BEM
-		// in Studio adds the classes (name, name__title, ...) and their empty rules. Studio keeps
+		// Empty: the template draws the section ({"slug":x,"tagName":"section"}), so WordPress adds
+		// no extra <div>. Build what is inside, name the rows, then Auto-BEM adds the classes (the
+		// block class on the template part, name__title... here) and their empty rules. Studio keeps
 		// the Styles pane locked until the section has a class.
 		$starts = array(
-			'html' => '<!-- wp:group {"tagName":"section"} -->' . "\n" .
-				'<section class="wp-block-group"></section>' . "\n" .
-				'<!-- /wp:group -->' . "\n",
+			'html' => '',
 			'scss' => '',
 			'js'   => '// ' . $name . "\n",
 		);
@@ -222,6 +221,13 @@ class Desk_Studio_Parts {
 		foreach ( $users as $file ) {
 			$text    = (string) file_get_contents( $file );
 			$updated = preg_replace( '/("slug"\s*:\s*")' . preg_quote( $from, '/' ) . '"/', '${1}' . $to . '"', $text );
+
+			// The template draws the part's element: its className (on the same line) follows the name.
+			$updated = preg_replace_callback(
+				'/<!-- wp:template-part \{[^\n]*?"slug":"' . preg_quote( $to, '/' ) . '"[^\n]*?\/-->/',
+				fn( $line ) => $this->rename_html_classes( $line[0], $from, $to ),
+				$updated
+			);
 
 			if ( $updated !== $text ) {
 				file_put_contents( $file, $updated, LOCK_EX );

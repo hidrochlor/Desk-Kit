@@ -85,6 +85,10 @@
 
 		// What the Selected panel shows for a block.
 		static info( text, node ) {
+			if ( node && node.block === 'template-part' ) {
+				return { block: 'group', tag: node.attrs.tagName || 'div', tags: ElementMarkup.TAGS.group, ariaLabel: node.attrs.ariaLabel || '', text: null, link: null, image: null };
+			}
+
 			const at = ElementMarkup.locate( text, node );
 
 			if ( ! at ) {
@@ -122,6 +126,25 @@
 		// The text with changes made to the block's element. changes may hold:
 		// tag, ariaLabel, text, link { text, href, newTab }, image { src, alt, id }.
 		static apply( text, node, changes ) {
+			// A template part: tag and aria-label are its attributes (Runtime prints aria-label and the anchor).
+			if ( node && node.block === 'template-part' ) {
+				const attrs = { ...node.attrs };
+
+				if ( changes.tag ) {
+					attrs.tagName = changes.tag;
+				}
+
+				if ( changes.ariaLabel !== undefined ) {
+					if ( changes.ariaLabel.trim() ) {
+						attrs.ariaLabel = changes.ariaLabel.trim();
+					} else {
+						delete attrs.ariaLabel;
+					}
+				}
+
+				return text.slice( 0, node.start ) + ds.BlockSync.marker( node.name, attrs, node.selfClosing ) + text.slice( node.openEnd );
+			}
+
 			const at = ElementMarkup.locate( text, node );
 
 			if ( ! at ) {

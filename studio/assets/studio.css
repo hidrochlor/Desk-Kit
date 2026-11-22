@@ -3747,6 +3747,11 @@ li.CodeMirror-hint-active {
 	min-height: 48px;
 }
 
+/* Save stays at the right while the status line is hidden (empty), so it never jumps. */
+.ds-tokens__head > .ds-btn {
+	margin-left: auto;
+}
+
 .ds-tokens__body {
 	display: flex;
 	flex-direction: column;

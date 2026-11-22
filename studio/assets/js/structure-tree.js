@@ -252,6 +252,22 @@
 			return this.selection( hit.key );
 		}
 
+		// A template part whose element the template draws ({"tagName":"section","className":"hero"}):
+		// WordPress's wrapper IS the section, and the part file holds only what is inside it.
+		static ownsElement( node ) {
+			return Boolean( node.part && ( node.attrs.tagName || node.attrs.className ) );
+		}
+
+		// The part file's own outer element (older parts: one <section> inside WordPress's wrapper), or null.
+		outerOf( node ) {
+			if ( StructureTree.ownsElement( node ) ) {
+				return null;
+			}
+
+			const inside = this.partCache.get( node.part ) || [];
+			return inside.length === 1 ? inside[ 0 ] : null;
+		}
+
 		// ---- Rows and the canvas page ----
 		// Each block renders one element, in order, so a row's key is also its place in the page:
 		// key "1.2.0" = 2nd child of .wp-site-blocks, its 3rd child, its 1st child. A part adds one
@@ -294,7 +310,7 @@
 					}
 
 					const inside = this.partCache.get( node.part ) || [];
-					const outer = inside.length === 1 ? inside[ 0 ] : null;
+					const outer = this.outerOf( node );
 
 					if ( outer && i < path.length ) {
 						i++; // wrapper -> the part's own element
@@ -345,7 +361,7 @@
 					list = item ? item.children : [];
 				} else if ( node.part ) {
 					const inside = this.partCache.get( node.part ) || [];
-					const outer = inside.length === 1 ? inside[ 0 ] : null;
+					const outer = this.outerOf( node );
 
 					if ( outer ) {
 						path.push( 0 );
@@ -456,9 +472,34 @@
 			}
 
 			const inside = this.partCache.get( node.part ) || [];
-			const outer = inside.length === 1 ? inside[ 0 ] : null;
+			const owns = StructureTree.ownsElement( node );
+			const outer = this.outerOf( node );
 			const tag = outer ? outer.tag : node.tag;
-			const cls = outer ? outer.cls : '';
+			const cls = outer ? outer.cls : owns ? node.cls : '';
+
+			// The template draws the part's element (tagName, className on the template part): the
+			// part file holds only what is inside it. Tag, class and label are edited on the template.
+			if ( owns ) {
+				return {
+					tag,
+					label: StructureTree.words( node.part ),
+					children: inside,
+					select: { line: 1, htmlLine: 1, cls, partSlug: node.part },
+					childPart: node.part,
+					isPart: true,
+					entry: {
+						file,
+						line: node.line,
+						inner: { file: node.part, line: 0, whole: true },
+						outer: { file, line: node.line },
+						tag,
+						cls,
+						label: node.part,
+						isPart: true,
+						owns: true,
+					},
+				};
+			}
 
 			return {
 				tag,

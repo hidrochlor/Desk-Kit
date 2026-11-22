@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Desk Runtime
- * Version: 0.14.0
+ * Version: 0.15.0
  *
  * Reads the JSON files in schema/ and registers post types and fields; in Gutenberg the fields
  * show as a box under the post ("Car details"), one input per field type.
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'DESK_RUNTIME_DIR', __DIR__ . '/' );
-define( 'DESK_RUNTIME_VERSION', '0.14.0' );
+define( 'DESK_RUNTIME_VERSION', '0.15.0' );
 
 require_once DESK_RUNTIME_DIR . 'src/class-schema-loader.php';
 require_once DESK_RUNTIME_DIR . 'src/class-post-types.php';
@@ -80,6 +80,10 @@ require_once DESK_RUNTIME_DIR . 'src/class-image-addresses.php';
 // A lean head: no emoji code or unused links; the next page prerenders on hover.
 require_once DESK_RUNTIME_DIR . 'src/class-lean-head.php';
 ( new Desk_Lean_Head() )->register();
+
+// A part's element is drawn by the template (tagName, className): its anchor (id) and aria-label.
+require_once DESK_RUNTIME_DIR . 'src/class-part-element.php';
+( new Desk_Part_Element() )->register();
 
 // Lean page output: the page carries your classes, not WordPress's wp-block-* ones.
 require_once DESK_RUNTIME_DIR . 'src/class-lean-markup.php';

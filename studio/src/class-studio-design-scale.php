@@ -78,13 +78,13 @@ class Desk_Studio_Design_Scale {
 				'base'    => array( 16, 18 ),
 				'ratio'   => array( 1.2, 1.333 ), // minor third, perfect fourth
 				'leading' => array( 1.6, 1.15 ), // body, heading
-				'range'   => array( -2, 3 ),     // xs..2xl
+				'range'   => array( -2, 6 ),     // xs..5xl (display sizes for heroes)
 			),
 			'space'   => array(
 				'base'    => array( 16, 24 ),
 				'ratio'   => array( 1.25, 1.5 ), // major third, perfect fifth
 				'section' => array( 3, 4 ),
-				'range'   => array( -2, 3 ),
+				'range'   => array( -2, 5 ),     // xs..4xl
 			),
 			'shades'  => array( 95, 85, 65, 50, 35, 25, 10 ),
 			'layout'  => array(
