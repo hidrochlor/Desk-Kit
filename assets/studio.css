@@ -4101,6 +4101,15 @@ li.CodeMirror-hint-active {
 	white-space: nowrap;
 }
 
+.ds-tokens__typedfiles {
+	grid-column: 1 / -1;
+	overflow: hidden;
+	color: var(--muted);
+	font: 10.5px ui-monospace, Consolas, monospace;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .ds-tokens__typedcount,
 .ds-tokens__typedhint {
 	color: var(--muted);
@@ -4377,12 +4386,17 @@ li.CodeMirror-hint-active {
 	align-items: center;
 }
 
+/* Name and code on the top line, phone and desktop values under them. */
 .ds-board__stepmeta {
 	display: grid;
-	grid-template-columns: auto auto;
-	gap: 0 8px;
+	grid-template-columns: auto minmax( 0, 1fr );
+	gap: 2px 10px;
 	align-content: center;
-	justify-content: start;
+	align-items: baseline;
+}
+
+.ds-board__stepmeta .ds-board__both {
+	grid-column: 1 / -1;
 }
 
 .ds-board__px {
@@ -4524,6 +4538,7 @@ li.CodeMirror-hint-active {
 }
 
 .ds-knobs__reset {
+	align-self: center;
 	margin-left: 4px;
 	font-size: 11px;
 }

@@ -159,7 +159,7 @@
 			const box = el( 'section', 'ds-tokens__typed' );
 			const head = el( 'div', 'ds-tokens__listhead' );
 
-			head.append( el( 'span', '', 'Font sizes typed by hand' ), el( 'span', 'ds-media__count' + ( typed.length ? ' is-warn' : '' ), String( typed.length ) ) );
+			head.append( el( 'span', '', 'Font sizes typed in your parts' ), el( 'span', 'ds-media__count' + ( typed.length ? ' is-warn' : '' ), String( typed.length ) ) );
 			box.append( head );
 
 			if ( ! typed.length ) {
@@ -172,8 +172,8 @@
 					'p',
 					'ds-props__help',
 					view.saved
-						? 'font-size values written by hand in the parts\' SCSS. "Use" swaps one for the nearest step in every file (saved at once), so the whole site follows the scale.'
-						: 'font-size values written by hand. Save the design first; then each can be swapped for a step.'
+						? 'font-size values written by hand in styles/components/_*.scss (the files are under each). "Use" swaps one for the nearest step in every file (saved at once), so the whole site follows the scale.'
+						: 'font-size values written by hand in styles/components/_*.scss (the files are under each). Save the design first; then each can be swapped for a step.'
 				)
 			);
 
@@ -207,6 +207,7 @@
 					row.append( el( 'span', 'ds-tokens__typedhint', ds.DesignScale.num( item.px, 1 ) + ' px' ) );
 				}
 
+				row.append( el( 'span', 'ds-tokens__typedfiles', item.files.join( ', ' ) ) );
 				box.append( row );
 			} );
 
