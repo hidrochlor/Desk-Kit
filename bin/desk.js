@@ -94,6 +94,21 @@ function runtimeVersion( dir ) {
 	return match ? match[ 1 ] : '?';
 }
 
+/**
+ * wp-content/CLAUDE.md: points Claude Code at Studio's notes by their REAL path. Claude Code does not
+ * follow the junction (an @plugins/desk-studio/CLAUDE.md import loaded nothing).
+ */
+function writeClaudeNotes( wpContent ) {
+	const file = path.join( wpContent, 'CLAUDE.md' );
+
+	if ( fs.existsSync( file ) ) {
+		say( '  notes     CLAUDE.md already there, kept as it is' );
+		return;
+	}
+	fs.writeFileSync( file, '@' + path.join( KIT, 'studio', 'CLAUDE.md' ).split( path.sep ).join( '/' ) + '\n' );
+	say( '  notes     CLAUDE.md points Claude Code at Studio\'s notes' );
+}
+
 function newSite() {
 	const wpContent = findWpContent();
 	say( '\nSetting up ' + wpContent + '\n' );
@@ -103,6 +118,7 @@ function newSite() {
 	copyIn( path.join( KIT, 'runtime' ), path.join( wpContent, 'plugins', 'desk-runtime' ), 'runtime' );
 	say( '            version ' + runtimeVersion( path.join( wpContent, 'plugins', 'desk-runtime' ) ) );
 	copyIn( path.join( KIT, 'theme-starter' ), path.join( wpContent, 'themes', 'desk-theme' ), 'theme' );
+	writeClaudeNotes( wpContent );
 
 	say( '' );
 	const active = wp( 'plugin activate desk-runtime' ) & ( linked ? wp( 'plugin activate desk-studio' ) : 0 ) & wp( 'theme activate desk-theme' );

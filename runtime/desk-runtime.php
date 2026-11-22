@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Desk Runtime
- * Version: 0.13.0
+ * Version: 0.14.0
  *
  * Reads the JSON files in schema/ and registers post types and fields; in Gutenberg the fields
  * show as a box under the post ("Car details"), one input per field type.
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'DESK_RUNTIME_DIR', __DIR__ . '/' );
-define( 'DESK_RUNTIME_VERSION', '0.13.0' );
+define( 'DESK_RUNTIME_VERSION', '0.14.0' );
 
 require_once DESK_RUNTIME_DIR . 'src/class-schema-loader.php';
 require_once DESK_RUNTIME_DIR . 'src/class-post-types.php';
@@ -60,6 +60,10 @@ add_action(
 require_once DESK_RUNTIME_DIR . 'src/class-components.php';
 $GLOBALS['desk_components'] = new Desk_Components();
 $GLOBALS['desk_components']->register();
+
+// Files a deploy no longer has (Hostinger copies but never deletes): removed once per deploy.
+require_once DESK_RUNTIME_DIR . 'src/class-deploy-cleanup.php';
+( new Desk_Deploy_Cleanup() )->register();
 
 // Content deployed from Studio (wp-content/desk-content/): read in once after each deploy.
 require_once DESK_RUNTIME_DIR . 'src/class-content-import.php';

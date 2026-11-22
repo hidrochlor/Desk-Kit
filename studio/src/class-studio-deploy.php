@@ -885,6 +885,14 @@ class Desk_Studio_Deploy {
 			}
 		}
 
+		// The files this commit holds under the theme and the runtime: Runtime on the server removes
+		// any other file there (Hostinger's deployment copies files but never deletes one).
+		$listed = $this->listed_files( $mark );
+
+		if ( is_wp_error( $listed ) ) {
+			return $listed;
+		}
+
 		$commit = $this->git->must( array( 'commit', '-q', '-m', $message ), 60 );
 
 		if ( is_wp_error( $commit ) ) {
@@ -913,6 +921,37 @@ class Desk_Studio_Deploy {
 	 *
 	 * @return array|WP_Error { sha, short }
 	 */
+	/**
+	 * Rewrites deploy.json with the list of files staged under the folders Runtime cleans
+	 * (Desk_Deploy_Cleanup::FOLDERS), and stages it again. Read from the index: what the commit holds.
+	 */
+	private function listed_files( array $mark ) {
+		$mark['files'] = array();
+
+		foreach ( array( 'themes/desk-theme', 'plugins/desk-runtime' ) as $folder ) {
+			$out = $this->git->must( array( '-c', 'core.quotePath=false', 'ls-files', '--cached', '--', $folder ), 60 );
+
+			if ( is_wp_error( $out ) ) {
+				return $out;
+			}
+
+			$files = array_filter( array_map( 'trim', explode( "\n", (string) $out ) ) );
+
+			// deploy.json lists itself (it is written below, after this list).
+			$mark['files'][ $folder ] = array_values( array_unique( array_merge(
+				array_map( static fn( $path ) => substr( $path, strlen( $folder ) + 1 ), $files ),
+				'plugins/desk-runtime' === $folder ? array( 'deploy.json' ) : array()
+			) ) );
+			sort( $mark['files'][ $folder ] );
+		}
+
+		if ( false === file_put_contents( $this->git->dir() . '/' . self::MARK, wp_json_encode( $mark, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) . "\n" ) ) {
+			return $this->error( 'Could not write ' . self::MARK . '.' );
+		}
+
+		return $this->git->must( array( 'add', '--', self::MARK ) );
+	}
+
 	public function promote( $confirm ) {
 		return $this->locked( fn() => $this->promote_locked( $confirm ) );
 	}
