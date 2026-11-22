@@ -26,7 +26,7 @@ Agreed with Victor, 22 Nov 2026. Replaces the first draft (which used a `staging
 | 2 | Kit layout: studio/, runtime/ (0.13.0, no site schema), theme-starter/ | done |
 | 3 | Push the kit; swap themadcopywriter's `plugins/desk-studio` for the junction | |
 | 4 | `desk new` (Node, `npm link` once; run in Local's site shell): junction Studio, copy runtime + theme-starter, activate | |
-| 5 | Studio "Set up this site": git init, GitHub repo via token in `%USERPROFILE%\.desk`, push main. Also: helper on port 7681 is shared; Studio must check the running helper serves THIS site's folder and restart it if not | |
+| 5 | Studio "Set up this site": write the standard design (theme-starter has no design.json; save Design's defaults to theme.json, design.json, _tokens.scss) and compile main.css (the starter has none); git init, GitHub repo via token in `%USERPROFILE%\.desk`, push main. Also: helper on port 7681 is shared; Studio must check the running helper serves THIS site's folder and restart it if not | |
 | 6 | Runtime version shown + "Update runtime from kit" (one commit) | |
 
 ## Still to test on Hostinger
