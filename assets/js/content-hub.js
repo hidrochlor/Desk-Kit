@@ -48,7 +48,8 @@
 		};
 
 		// onChanged(): types or templates changed (the Templates canvas reloads).
-		constructor( nav, main, { onChanged } ) {
+		// onFiles( paths ): theme files changed on disk (an image rename updated them).
+		constructor( nav, main, { onChanged, onFiles } ) {
 			this.nav = nav;
 			this.main = main;
 			this.onChanged = onChanged;
@@ -62,7 +63,7 @@
 			this.autoOpen = true; // open the first item when none is open (off after closing one)
 			this.editor = null; // ItemEditor
 			this.items = [];
-			this.media = new ds.MediaHub();
+			this.media = new ds.MediaHub( { onFiles } );
 		}
 
 		find( slug ) {

@@ -58,6 +58,9 @@ class Desk_Studio_Page {
 			'slots'    => array_keys( self::SLOTS ),
 			// Font files in the theme (the Design view shows fonts before they are saved).
 			'themeUrl' => content_url( 'themes/desk-theme/' ),
+			// Studio's uploader posts to WordPress's media endpoint itself (for upload progress).
+			'restUrl'   => esc_url_raw( rest_url() ),
+			'restNonce' => wp_create_nonce( 'wp_rest' ),
 		);
 
 		// The Media Library, for choosing images in the Selected panel.
@@ -72,6 +75,7 @@ class Desk_Studio_Page {
 		// Script files in load order. Each is one class (api.js is the exception: plain calls).
 		$files = array(
 			'api',
+			'dots',
 			'layout',
 			'block-parser',
 			'block-sync',

@@ -332,7 +332,7 @@ class Desk_Studio_Deploy {
 				'state' => $state,
 				'size'  => 'D' !== $state && is_file( $full ) ? (int) filesize( $full ) : 0,
 				'group' => $this->group_of( $path ),
-				'held'  => ! $this->sends_path( $path ),
+				'held'  => ! $this->sends_path( $path, $state ),
 			);
 
 			if ( isset( $this->labels[ $path ] ) ) {
@@ -346,8 +346,11 @@ class Desk_Studio_Deploy {
 		return $files;
 	}
 
-	/** Does a deploy send this path, by the Settings > Deploy switches? */
-	private function sends_path( $path ) {
+	/**
+	 * Does a deploy send this path, by the Settings > Deploy switches? A deleted upload is never
+	 * held by the Uploads switch: the panel's "also remove deleted uploads" tick decides for it.
+	 */
+	private function sends_path( $path, $state = 'M' ) {
 		$sends = $this->settings()['sends'];
 
 		if ( self::MARK === $path ) {
@@ -363,7 +366,7 @@ class Desk_Studio_Deploy {
 		}
 
 		if ( 0 === strpos( $path, 'uploads/' ) ) {
-			return $sends['uploads'];
+			return 'D' === $state || $sends['uploads'];
 		}
 
 		if ( preg_match( '#^desk-content/([^/]+)/#', $path, $match ) ) {
@@ -485,6 +488,7 @@ class Desk_Studio_Deploy {
 		$unpushed = $this->unpushed();
 		$sending  = array_filter( $files, static fn( $file ) => ! $file['held'] && ! ( 'uploads' === $file['group'] && 'D' === $file['state'] ) );
 		$blocked  = array_filter( $checks, static fn( $check ) => ! $check['ok'] );
+		$needs    = $this->needs_uploads( $files, $sending );
 
 		return array(
 			'repo'     => $this->repo(),
@@ -494,12 +498,49 @@ class Desk_Studio_Deploy {
 			'files'    => array_values( $files ),
 			'deleted'  => $deleted,
 			'warn'     => $sizes['warn'],
+			'needs'    => $needs,
 			'unpushed' => $unpushed,
 			'empty'    => ! $sending && ! $deleted && ! $unpushed,
 			'ready'    => ! $blocked && $settings['stagingUrl'] && ( $sending || $deleted || $unpushed ),
 			'message'  => $this->suggest_message( $files, $unpushed ),
 			'pipeline' => $this->pipeline(),
 		);
+	}
+
+	/**
+	 * Images waiting on the laptop (Uploads switched off) that a file being sent points at, e.g.
+	 * a renamed or new image in a part: on the server it would show nothing.
+	 */
+	private function needs_uploads( array $files, array $sending ) {
+		$waiting = array();
+
+		foreach ( $files as $file ) {
+			if ( 'uploads' === $file['group'] && $file['held'] && 'D' !== $file['state'] ) {
+				$waiting[ substr( $file['path'], strlen( 'uploads/' ) ) ] = $file['path'];
+			}
+		}
+
+		if ( ! $waiting ) {
+			return array();
+		}
+
+		$found = array();
+
+		foreach ( $sending as $file ) {
+			if ( 'D' === $file['state'] || ! in_array( $file['group'], array( 'theme', 'content' ), true ) ) {
+				continue;
+			}
+
+			$text = (string) @file_get_contents( $this->git->dir() . '/' . $file['path'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+
+			foreach ( $waiting as $needle => $path ) {
+				if ( false !== strpos( $text, $needle ) || false !== strpos( $text, str_replace( '/', '\/', $needle ) ) ) {
+					$found[ $path ] = true;
+				}
+			}
+		}
+
+		return array_keys( $found );
 	}
 
 	private function check_row( $key, $ok, $label, $detail = '' ) {

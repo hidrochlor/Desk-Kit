@@ -6,7 +6,8 @@
  * starts it here.
  *
  * REST: GET media; POST media/convert { ids, again }; POST media/alt { id, alt };
- *       POST media/delete { ids } (unused ones only); POST media/quality { quality }.
+ *       POST media/delete { ids } (unused ones only); POST media/quality { quality };
+ *       POST media/rename { id, name, skip } (all its files, and every place that points at them).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -37,7 +38,7 @@ class Desk_Studio_Media {
 
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
-			'/media/(?P<action>convert|alt|delete|quality)',
+			'/media/(?P<action>convert|alt|delete|quality|rename)',
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'action' ),
@@ -89,6 +90,9 @@ class Desk_Studio_Media {
 
 			case 'delete':
 				return $this->delete( $request['ids'] ? array_map( 'intval', (array) $request['ids'] ) : array( $id ) );
+
+			case 'rename':
+				return $this->rename( $id, (string) $request['name'], array_map( 'strval', (array) $request['skip'] ) );
 
 			case 'quality':
 				$saved = $this->site_settings->save( array( 'imageQuality' => (int) $request['quality'] ) );
@@ -155,6 +159,232 @@ class Desk_Studio_Media {
 		}
 
 		return $done;
+	}
+
+	/**
+	 * Renames an image: every file it has (the served file, its sizes, the kept original) gets the
+	 * new name, and every place that points at those files is rewritten: the theme's templates,
+	 * parts, components (HTML and JSON), SCSS and theme.json, post content and field values.
+	 * Refused while one of those theme files has unsaved changes in Studio ($skip).
+	 *
+	 * @return array|WP_Error { image, files: [theme files changed], posts: n }
+	 */
+	private function rename( $id, $name, array $skip ) {
+		if ( ! $this->is_image( $id ) ) {
+			return new WP_Error( 'desk_studio_media', 'No such image.', array( 'status' => 404 ) );
+		}
+
+		$title    = trim( preg_replace( '/\.[a-z0-9]{2,5}$/i', '', $name ) );
+		$stem_new = sanitize_title( $title );
+
+		if ( '' === $stem_new ) {
+			return new WP_Error( 'desk_studio_media', 'Type a name with letters or numbers.', array( 'status' => 400 ) );
+		}
+
+		$meta     = wp_get_attachment_metadata( $id );
+		$meta     = is_array( $meta ) ? $meta : array();
+		$attached = (string) get_post_meta( $id, '_wp_attached_file', true );
+		$rel_dir  = dirname( $attached );
+		$rel_dir  = '.' === $rel_dir ? '' : $rel_dir . '/';
+		$base     = trailingslashit( wp_upload_dir()['basedir'] ) . $rel_dir;
+
+		// Every file of the image, by name.
+		$names = array( wp_basename( $attached ) );
+
+		if ( ! empty( $meta['original_image'] ) ) {
+			$names[] = $meta['original_image'];
+		}
+
+		foreach ( $meta['sizes'] ?? array() as $size ) {
+			if ( ! empty( $size['file'] ) ) {
+				$names[] = $size['file'];
+			}
+		}
+
+		$names = array_values( array_unique( $names ) );
+
+		// The shared start of the names: the original's stem without WordPress's "-scaled".
+		$stem_old = preg_replace( '/-scaled$/', '', pathinfo( $meta['original_image'] ?? wp_basename( $attached ), PATHINFO_FILENAME ) );
+
+		foreach ( $names as $file ) {
+			if ( 0 !== strpos( $file, $stem_old ) ) {
+				return new WP_Error( 'desk_studio_media', 'Its files do not share one name (' . $file . '), so Studio leaves it alone.', array( 'status' => 409 ) );
+			}
+		}
+
+		if ( $stem_new === $stem_old ) {
+			wp_update_post(
+				array(
+					'ID'         => $id,
+					'post_title' => $title,
+				)
+			);
+
+			return array(
+				'image' => $this->describe( $id, $this->usage( array( $id ) )[ $id ] ?? array() ),
+				'files' => array(),
+				'posts' => 0,
+			);
+		}
+
+		// A free name: "photo", else "photo-2", "photo-3"...
+		$stem = $stem_new;
+
+		for ( $n = 2; $this->taken( $base, $names, $stem_old, $stem ); $n++ ) {
+			$stem = $stem_new . '-' . $n;
+		}
+
+		$map = array();
+
+		foreach ( $names as $file ) {
+			$map[ $file ] = $stem . substr( $file, strlen( $stem_old ) );
+		}
+
+		// Theme files that point at these files: refused while one has unsaved changes.
+		$theme_files = $this->theme_files_with( $rel_dir, $map );
+		$blocked     = array_values( array_intersect( array_keys( $theme_files ), $skip ) );
+
+		if ( $blocked ) {
+			return new WP_Error( 'desk_studio_media', 'Save these first (they use this image): ' . implode( ', ', $blocked ), array( 'status' => 409 ) );
+		}
+
+		// Rename on disk; undo the ones done if one fails.
+		$done = array();
+
+		foreach ( $map as $old => $new ) {
+			if ( is_file( $base . $old ) ) {
+				if ( ! @rename( $base . $old, $base . $new ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+					foreach ( $done as $undo_old => $undo_new ) {
+						@rename( $base . $undo_new, $base . $undo_old ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+					}
+
+					return new WP_Error( 'desk_studio_media', 'Could not rename ' . $old . ' (is it open somewhere?).', array( 'status' => 500 ) );
+				}
+
+				$done[ $old ] = $new;
+			}
+		}
+
+		update_post_meta( $id, '_wp_attached_file', $rel_dir . $map[ wp_basename( $attached ) ] );
+
+		if ( isset( $meta['file'] ) && isset( $map[ wp_basename( $meta['file'] ) ] ) ) {
+			$meta['file'] = $rel_dir . $map[ wp_basename( $meta['file'] ) ];
+		}
+
+		if ( ! empty( $meta['original_image'] ) ) {
+			$meta['original_image'] = $map[ $meta['original_image'] ];
+		}
+
+		foreach ( $meta['sizes'] ?? array() as $key => $size ) {
+			if ( ! empty( $size['file'] ) ) {
+				$meta['sizes'][ $key ]['file'] = $map[ $size['file'] ];
+			}
+		}
+
+		wp_update_attachment_metadata( $id, $meta );
+		wp_update_post(
+			array(
+				'ID'         => $id,
+				'post_title' => $title,
+				'post_name'  => $stem,
+				'guid'       => trailingslashit( wp_upload_dir()['baseurl'] ) . $rel_dir . $map[ wp_basename( $attached ) ],
+			)
+		);
+
+		// Every place that points at the old files.
+		$pairs = $this->address_pairs( $rel_dir, $map );
+
+		foreach ( $theme_files as $rel => $text ) {
+			file_put_contents( WP_CONTENT_DIR . '/' . $rel, strtr( $text, $pairs ) );
+		}
+
+		$posts = $this->rewrite_database( $pairs );
+
+		return array(
+			'image' => $this->describe( $id, $this->usage( array( $id ) )[ $id ] ?? array() ),
+			'files' => array_keys( $theme_files ),
+			'posts' => $posts,
+		);
+	}
+
+	/** Would renaming to $stem overwrite a file that is not this image's? */
+	private function taken( $base, array $names, $stem_old, $stem ) {
+		foreach ( $names as $file ) {
+			if ( is_file( $base . $stem . substr( $file, strlen( $stem_old ) ) ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/** "2026/11/old.webp" -> "2026/11/new.webp", also as written inside block attributes (\/). */
+	private function address_pairs( $rel_dir, array $map ) {
+		$pairs = array();
+
+		foreach ( $map as $old => $new ) {
+			$pairs[ $rel_dir . $old ] = $rel_dir . $new;
+			$pairs[ str_replace( '/', '\/', $rel_dir . $old ) ] = str_replace( '/', '\/', $rel_dir . $new );
+		}
+
+		return $pairs;
+	}
+
+	/** Theme files (relative to wp-content) that contain one of the old addresses: path -> text. */
+	private function theme_files_with( $rel_dir, array $map ) {
+		$pairs = $this->address_pairs( $rel_dir, $map );
+		$theme = WP_CONTENT_DIR . '/' . self::THEME;
+		$found = array();
+		$paths = array_merge(
+			glob( $theme . '/{templates,parts,components}/*.{html,json}', GLOB_BRACE ) ?: array(),
+			glob( $theme . '/styles/*.scss' ) ?: array(),
+			glob( $theme . '/styles/components/*.scss' ) ?: array(),
+			array( $theme . '/theme.json' )
+		);
+
+		foreach ( $paths as $path ) {
+			$text = is_file( $path ) ? (string) file_get_contents( $path ) : '';
+
+			foreach ( array_keys( $pairs ) as $old ) {
+				if ( '' !== $text && false !== strpos( $text, $old ) ) {
+					$found[ substr( $path, strlen( WP_CONTENT_DIR ) + 1 ) ] = $text;
+					break;
+				}
+			}
+		}
+
+		return $found;
+	}
+
+	/** Post content and field values that point at the old files. Returns how many posts changed. */
+	private function rewrite_database( array $pairs ) {
+		global $wpdb;
+
+		$changed = array();
+
+		foreach ( array_keys( $pairs ) as $old ) {
+			$like = '%' . $wpdb->esc_like( $old ) . '%';
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_content FROM {$wpdb->posts} WHERE post_type NOT IN ('revision','attachment') AND post_content LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+			foreach ( $rows as $row ) {
+				$wpdb->update( $wpdb->posts, array( 'post_content' => strtr( $row->post_content, $pairs ) ), array( 'ID' => $row->ID ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				clean_post_cache( $row->ID );
+				$changed[ $row->ID ] = true;
+			}
+
+			// Field values (keys without a leading underscore), plain strings only.
+			$metas = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE LEFT(meta_key, 1) <> '_' AND meta_value LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+			foreach ( $metas as $meta ) {
+				if ( ! is_serialized( $meta->meta_value ) ) {
+					$wpdb->update( $wpdb->postmeta, array( 'meta_value' => strtr( $meta->meta_value, $pairs ) ), array( 'meta_id' => $meta->meta_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+					wp_cache_delete( $meta->post_id, 'post_meta' );
+					$changed[ $meta->post_id ] = true;
+				}
+			}
+		}
+
+		return count( $changed );
 	}
 
 	private function is_image( $id ) {

@@ -114,7 +114,8 @@
 
 			this.setPill( 'Checking…', '' );
 			this.title.textContent = 'Deploy to staging';
-			this.body.replaceChildren( el( 'p', 'ds-deploy__note', 'Building styles and asking GitHub…' ) );
+			this.body.replaceChildren( el( 'p', 'ds-deploy__note', 'Building styles and asking GitHub' ) );
+			this.body.firstChild.append( ds.Dots.make() );
 			this.foot.replaceChildren();
 
 			try {
@@ -219,6 +220,25 @@
 				parts.push( el( 'p', 'ds-deploy__warn', 'Big files (over 25 MB): ' + review.warn.join( ', ' ) + '. They slow every clone of the repository.' ) );
 			}
 
+			// Images the theme or content now points at, but Uploads is switched off: they would be
+			// missing on the server (a new or renamed image).
+			if ( review.needs && review.needs.length ) {
+				const line = el( 'p', 'ds-deploy__warn' );
+				const link = el( 'button', 'ds-deploy__link', 'switch Uploads on' );
+
+				link.type = 'button';
+				link.addEventListener( 'click', () => {
+					this.close();
+					this.hooks.openSettings();
+				} );
+				line.append(
+					document.createTextNode( 'Used by what you send, but waiting here (Uploads is off): ' + review.needs.map( ( path ) => path.replace( /^uploads\//, '' ) ).join( ', ' ) + '. They would show nothing on the server; ' ),
+					link,
+					document.createTextNode( ' in Settings > Deploy for this deploy.' )
+				);
+				parts.push( line );
+			}
+
 			// Deleted uploads: kept on the server unless ticked.
 			this.removeBox = null;
 
@@ -228,7 +248,10 @@
 				const count = review.deleted.length;
 
 				box.type = 'checkbox';
-				box.addEventListener( 'change', () => this.markDeleted( box.checked ) );
+				box.addEventListener( 'change', () => {
+					this.markDeleted( box.checked );
+					this.updateSend();
+				} );
 				this.removeBox = box;
 				line.append(
 					box,
@@ -251,8 +274,20 @@
 			const cancel = this.btn( 'Cancel', '', () => this.close() );
 			const send = this.btn( 'Deploy to staging', 'ds-btn--primary', () => this.send() );
 
-			send.disabled = failing.length > 0 || review.empty;
+			this.sendButton = send;
+			this.failing = failing.length > 0;
 			this.foot.replaceChildren( note, cancel, send );
+			this.updateSend();
+		}
+
+		// Something to send: files, commits, or deleted uploads once their tick says to remove them.
+		updateSend() {
+			const review = this.review;
+			const files = review.files.filter( ( file ) => ! file.held && ! ( file.group === 'uploads' && file.state === 'D' ) ).length;
+			const removing = this.removeBox && this.removeBox.checked;
+
+			this.sendButton.disabled = this.failing || ( ! files && ! review.unpushed.length && ! removing );
+			this.sendButton.title = this.sendButton.disabled && ! this.failing ? 'Nothing to send: tick "also remove deleted uploads" to send the deletions' : '';
 		}
 
 		markDeleted( remove ) {

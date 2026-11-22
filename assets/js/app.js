@@ -115,6 +115,8 @@
 
 			// Content hub: post types and fields. A change reloads the Templates canvas (new templates).
 			this.contentHub = new ds.ContentHub( root.querySelector( '#ds-hub-nav' ), root.querySelector( '#ds-hub-main' ), {
+				// An image rename rewrote theme files: panes, Structure and the canvas catch up.
+				onFiles: () => this.refresh(),
 				onChanged: () => {
 					this.typeCache = null;
 					this.templates.load().catch( () => {} );

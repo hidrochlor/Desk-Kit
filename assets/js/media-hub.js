@@ -49,8 +49,10 @@
 			return ( mime.split( '/' )[ 1 ] || '?' ).replace( 'jpeg', 'jpg' ).toUpperCase();
 		}
 
-		constructor() {
-			this.uploads = []; // files on their way: { key, name, size, preview, state: uploading | failed, error }
+		// onFiles( paths ): a rename rewrote these theme files (Studio refreshes panes and canvas).
+		constructor( { onFiles } = {} ) {
+			this.onFiles = onFiles || ( () => {} );
+			this.uploads = []; // files on their way: { name, size, preview, state, progress, id, thumb, error }
 			this.images = [];
 			this.filter = 'all';
 			this.selected = null;
@@ -162,7 +164,8 @@
 			this.rerender = rerender;
 
 			if ( ! this.loaded ) {
-				main.replaceChildren( el( 'p', 'ds-note', 'Loading…' ) );
+				main.replaceChildren( el( 'p', 'ds-note', 'Loading' ) );
+				main.firstChild.append( ds.Dots.make() );
 				return;
 			}
 
@@ -176,14 +179,14 @@
 			upload.addEventListener( 'click', () => this.pickFiles() );
 			head.append( title, this.qualityPicker(), upload );
 
-			const split = el( 'div', 'ds-hub__split has-editor ds-media__dropzone' );
+			const split = el( 'div', 'ds-hub__split has-editor' );
 			const left = el( 'section', 'ds-media__left' );
 			const panel = el( 'aside', 'ds-itemed ds-media__panel' );
 
 			left.append( this.summary(), this.grid() );
-			split.append( left, panel, el( 'div', 'ds-media__drop', 'Drop images to upload' ) );
-			this.dropZone( split );
-			main.replaceChildren( ...( this.choosing ? [ this.chooseBar() ] : [] ), head, split );
+			split.append( left, panel );
+			main.replaceChildren( ...( this.choosing ? [ this.chooseBar() ] : [] ), head, split, el( 'div', 'ds-media__drop', 'Drop images to upload' ) );
+			this.dropZone( main );
 			this.details( panel );
 		}
 
@@ -286,7 +289,12 @@
 			return box;
 		}
 
-		// ---- Uploading (Studio's own uploader: WordPress's media upload, so WebP happens as usual) ----
+		// ---- Uploading: Studio's own uploader ----
+		// One file at a time (Local's PHP crashed when ImageMagick made two big images at once), in
+		// its own lane, so the rest of Studio's requests are not held up. Photos larger than
+		// WordPress's 2560 px limit are shrunk in the browser first: a far smaller upload, and far
+		// less work (and memory) for the server. The card shows each step in place, without
+		// redrawing the whole grid.
 
 		pickFiles() {
 			const input = document.createElement( 'input' );
@@ -298,34 +306,49 @@
 			input.click();
 		}
 
-		// Dropping files anywhere on the grid or the details uploads them.
-		dropZone( zone ) {
-			const hasFiles = ( event ) => event.dataTransfer && [ ...event.dataTransfer.types ].includes( 'Files' );
+		// The whole Media area takes drops (bound once; the overlay covers what is on screen).
+		dropZone( main ) {
+			if ( this.zone === main ) {
+				return;
+			}
 
-			zone.addEventListener( 'dragover', ( event ) => {
-				if ( hasFiles( event ) ) {
-					event.preventDefault();
-					event.dataTransfer.dropEffect = 'copy';
-					zone.classList.add( 'is-dragging' );
+			this.zone = main;
+
+			const hasFiles = ( event ) => event.dataTransfer && [ ...event.dataTransfer.types ].includes( 'Files' );
+			const shown = () => Boolean( main.querySelector( '.ds-media__left' ) );
+			const overlay = () => main.querySelector( '.ds-media__drop' );
+
+			main.addEventListener( 'dragover', ( event ) => {
+				if ( ! hasFiles( event ) || ! shown() ) {
+					return;
+				}
+
+				event.preventDefault();
+				event.dataTransfer.dropEffect = 'copy';
+
+				const box = main.getBoundingClientRect();
+				const drop = overlay();
+
+				Object.assign( drop.style, { top: box.top + 'px', left: box.left + 'px', width: box.width + 'px', height: box.height + 'px' } );
+				drop.classList.add( 'is-on' );
+			} );
+			main.addEventListener( 'dragleave', ( event ) => {
+				if ( overlay() && ! main.contains( event.relatedTarget ) ) {
+					overlay().classList.remove( 'is-on' );
 				}
 			} );
-			zone.addEventListener( 'dragleave', ( event ) => {
-				if ( ! zone.contains( event.relatedTarget ) ) {
-					zone.classList.remove( 'is-dragging' );
+			main.addEventListener( 'drop', ( event ) => {
+				if ( ! hasFiles( event ) || ! shown() ) {
+					return;
 				}
-			} );
-			zone.addEventListener( 'drop', ( event ) => {
-				if ( hasFiles( event ) ) {
-					event.preventDefault();
-					zone.classList.remove( 'is-dragging' );
-					this.upload( [ ...event.dataTransfer.files ] );
-				}
+
+				event.preventDefault();
+				overlay().classList.remove( 'is-on' );
+				this.upload( [ ...event.dataTransfer.files ] );
 			} );
 		}
 
-		// Uploads go through the Api queue (two at a time). When done, the list reloads and the
-		// last one uploaded is selected, so its alt text can be typed at once.
-		async upload( files ) {
+		upload( files ) {
 			const images = files.filter( ( file ) => /^image\//.test( file.type ) );
 			const skipped = files.length - images.length;
 
@@ -337,37 +360,49 @@
 				return;
 			}
 
-			const entries = images.map( ( file ) => ( {
-				key: 'u' + Date.now() + Math.random(),
-				name: file.name,
-				size: file.size,
-				preview: URL.createObjectURL( file ),
-				state: 'uploading',
-				file,
-			} ) );
+			this.uploads.unshift(
+				...images.map( ( file ) => ( {
+					name: file.name,
+					size: file.size,
+					preview: URL.createObjectURL( file ),
+					state: 'waiting',
+					progress: 0,
+					file,
+				} ) )
+			);
+			this.rerender();
+			this.drain();
+		}
+
+		// Sends the waiting files one by one; then one list reload, and the last one is selected.
+		async drain() {
+			if ( this.draining ) {
+				return;
+			}
+
+			this.draining = true;
+
+			let entry;
 			let last = null;
 
-			this.uploads.unshift( ...entries );
-			this.rerender();
+			while ( ( entry = this.uploads.find( ( upload ) => upload.state === 'waiting' ) ) ) {
+				await this.send( entry );
 
-			await Promise.all(
-				entries.map( async ( entry ) => {
-					try {
-						const result = await ds.Api.upload( entry.file );
+				if ( entry.state === 'done' ) {
+					last = entry.id;
+				}
+			}
 
-						last = result.id;
-						this.uploads = this.uploads.filter( ( other ) => other !== entry );
-						URL.revokeObjectURL( entry.preview );
-					} catch ( error ) {
-						entry.state = 'failed';
-						entry.error = error.message || 'Upload failed.';
-					}
+			this.draining = false;
 
-					this.rerender();
-				} )
-			);
+			try {
+				await this.load();
+			} catch ( error ) {
+				// The cards keep what they know.
+			}
 
-			await this.load();
+			this.uploads.filter( ( upload ) => upload.state === 'done' ).forEach( ( upload ) => URL.revokeObjectURL( upload.preview ) );
+			this.uploads = this.uploads.filter( ( upload ) => upload.state !== 'done' );
 
 			if ( last && this.find( last ) ) {
 				this.selected = last;
@@ -376,33 +411,184 @@
 			this.rerender();
 		}
 
-		uploadCard( upload ) {
-			const card = el( 'div', 'ds-media__card is-uploading' + ( upload.state === 'failed' ? ' is-failed' : '' ) );
-			const thumb = el( 'div', 'ds-media__thumb' );
-			const img = el( 'img' );
-			const line = el( 'span', 'ds-media__line' );
+		async send( entry ) {
+			this.step( entry, 'preparing' );
 
-			img.src = upload.preview;
-			img.alt = '';
-			thumb.append( img );
+			let file = entry.file;
 
-			if ( upload.state === 'uploading' ) {
-				thumb.append( el( 'span', 'ds-media__spinner' ) );
-				line.append( el( 'span', 'ds-media__weight', 'Uploading · ' + MediaHub.size( upload.size ) ) );
-			} else {
-				const dismiss = el( 'button', 'ds-media__dismiss', 'Dismiss' );
-
-				dismiss.type = 'button';
-				dismiss.addEventListener( 'click', () => {
-					URL.revokeObjectURL( upload.preview );
-					this.uploads = this.uploads.filter( ( other ) => other !== upload );
-					this.rerender();
-				} );
-				line.append( el( 'span', 'ds-media__failed', upload.error ), dismiss );
+			try {
+				file = await MediaHub.shrink( entry.file );
+			} catch ( error ) {
+				// Send it as it is.
 			}
 
-			card.append( thumb, el( 'span', 'ds-media__name', upload.name ), line );
-			return card;
+			this.step( entry, 'uploading' );
+
+			const result = await MediaHub.post( file, entry.name, ( sent ) => {
+				entry.progress = sent;
+				this.step( entry, sent < 1 ? 'uploading' : 'processing' );
+			} );
+
+			if ( result.id ) {
+				entry.id = result.id;
+				entry.thumb = result.thumb;
+				this.step( entry, 'done' );
+			} else {
+				entry.error = result.error;
+				this.step( entry, 'failed' );
+			}
+		}
+
+		// Shrinks a JPEG or PNG wider or taller than 2560 px (what WordPress would serve at most).
+		static async shrink( file ) {
+			const LIMIT = 2560;
+
+			if ( ! /^image\/(jpeg|png)$/.test( file.type ) || ! window.createImageBitmap ) {
+				return file;
+			}
+
+			const bitmap = await window.createImageBitmap( file );
+			const long = Math.max( bitmap.width, bitmap.height );
+
+			if ( long <= LIMIT ) {
+				bitmap.close();
+				return file;
+			}
+
+			const scale = LIMIT / long;
+			const canvas = document.createElement( 'canvas' );
+
+			canvas.width = Math.round( bitmap.width * scale );
+			canvas.height = Math.round( bitmap.height * scale );
+
+			const context = canvas.getContext( '2d' );
+
+			context.imageSmoothingQuality = 'high';
+			context.drawImage( bitmap, 0, 0, canvas.width, canvas.height );
+			bitmap.close();
+
+			const blob = await new Promise( ( resolve ) => canvas.toBlob( resolve, file.type, file.type === 'image/jpeg' ? 0.92 : undefined ) );
+
+			return blob ? new window.File( [ blob ], file.name, { type: file.type } ) : file;
+		}
+
+		// WordPress's own media upload, with upload progress (fetch has none).
+		// Resolves { id, thumb } or { error }.
+		static post( file, name, onProgress ) {
+			const config = window.DeskStudioConfig || {};
+			const nonce = ( wp.apiFetch.nonceMiddleware && wp.apiFetch.nonceMiddleware.nonce ) || config.restNonce;
+
+			return new Promise( ( resolve ) => {
+				const xhr = new window.XMLHttpRequest();
+				const body = new window.FormData();
+
+				body.append( 'file', file, name );
+				xhr.open( 'POST', config.restUrl + 'wp/v2/media' );
+				xhr.setRequestHeader( 'X-WP-Nonce', nonce );
+				xhr.upload.addEventListener( 'progress', ( event ) => event.lengthComputable && onProgress( event.loaded / event.total ) );
+				xhr.upload.addEventListener( 'load', () => onProgress( 1 ) );
+				xhr.addEventListener( 'error', () => resolve( { error: 'The upload was cut off. Try again.' } ) );
+				xhr.addEventListener( 'load', () => {
+					let data = null;
+
+					try {
+						data = JSON.parse( xhr.responseText );
+					} catch ( error ) {
+						data = null;
+					}
+
+					if ( xhr.status >= 200 && xhr.status < 300 && data && data.id ) {
+						const sizes = ( data.media_details && data.media_details.sizes ) || {};
+						const thumb = ( sizes.medium || sizes.thumbnail || {} ).source_url || data.source_url;
+
+						resolve( { id: data.id, thumb } );
+					} else if ( data && data.message ) {
+						resolve( { error: data.message.replace( /<[^>]+>/g, '' ) } );
+					} else {
+						resolve( { error: 'The server stopped while making the sizes (' + ( xhr.status || 'no answer' ) + '). Try again.' } );
+					}
+				} );
+				xhr.send( body );
+			} );
+		}
+
+		// Updates one card in place (no full redraw while files upload).
+		step( entry, state ) {
+			entry.state = state;
+			this.paintUpload( entry );
+		}
+
+		uploadCard( entry ) {
+			if ( ! entry.el ) {
+				entry.el = el( 'div', 'ds-media__card is-uploading' );
+				entry.img = el( 'img' );
+				entry.img.alt = '';
+				entry.img.src = entry.preview;
+				entry.bar = el( 'span', 'ds-media__progress' );
+				entry.line = el( 'span', 'ds-media__line' );
+
+				const thumb = el( 'div', 'ds-media__thumb' );
+
+				thumb.append( entry.img, entry.bar );
+				entry.el.append( thumb, el( 'span', 'ds-media__name', entry.name ), entry.line );
+			}
+
+			this.paintUpload( entry );
+			return entry.el;
+		}
+
+		paintUpload( entry ) {
+			if ( ! entry.el ) {
+				return;
+			}
+
+			const labels = {
+				waiting: 'Waiting',
+				preparing: 'Preparing',
+				uploading: 'Uploading ' + Math.round( entry.progress * 100 ) + '%',
+				processing: 'Making WebP sizes',
+				done: 'Done',
+			};
+
+			entry.el.classList.toggle( 'is-failed', entry.state === 'failed' );
+			entry.el.classList.toggle( 'is-done', entry.state === 'done' );
+			entry.bar.style.width = ( entry.state === 'uploading' ? Math.round( entry.progress * 100 ) : entry.state === 'waiting' || entry.state === 'preparing' ? 0 : 100 ) + '%';
+
+			if ( entry.thumb && entry.img.src !== entry.thumb ) {
+				entry.img.src = entry.thumb;
+			}
+
+			if ( entry.state === 'failed' ) {
+				const retry = el( 'button', 'ds-media__dismiss', 'Try again' );
+				const dismiss = el( 'button', 'ds-media__dismiss', 'Dismiss' );
+
+				retry.type = 'button';
+				dismiss.type = 'button';
+				retry.addEventListener( 'click', () => {
+					entry.error = '';
+					entry.progress = 0;
+					this.step( entry, 'waiting' );
+					this.drain();
+				} );
+				dismiss.addEventListener( 'click', () => {
+					URL.revokeObjectURL( entry.preview );
+					this.uploads = this.uploads.filter( ( other ) => other !== entry );
+					this.rerender();
+				} );
+				entry.line.replaceChildren( Object.assign( el( 'span', 'ds-media__failed', entry.error ), { title: entry.error } ), retry, dismiss );
+				return;
+			}
+
+			// The status line and its dots are made once, so the dots keep their rhythm while the
+			// percentage changes.
+			if ( ! entry.status || entry.status.parentNode !== entry.line ) {
+				entry.status = el( 'span', 'ds-media__weight' );
+				entry.dots = ds.Dots.make();
+				entry.line.replaceChildren( entry.status, entry.dots );
+			}
+
+			entry.status.textContent = labels[ entry.state ];
+			entry.dots.hidden = entry.state === 'done';
 		}
 
 		card( image, shown ) {
@@ -563,7 +749,7 @@
 			const actions = el( 'div', 'ds-itemed__actions' );
 			const body = el( 'div', 'ds-itemed__body ds-media__body' );
 
-			head.append( el( 'span', 'ds-itemed__title', image.file ), actions );
+			head.append( this.nameField( image ), actions );
 
 			if ( this.choosing ) {
 				const useIt = el( 'button', 'ds-btn ds-btn--primary', 'Use this image' );
@@ -677,6 +863,64 @@
 			const box = el( 'div' );
 			box.append( table, el( 'p', 'ds-props__help', 'The browser picks the smallest size that fills the space (srcset), so phones download the small ones.' ) );
 			return box;
+		}
+
+		// The details title is the name: click it, type, Enter. Renaming changes the file, its sizes
+		// and its original, and every template, part, page and field that uses them.
+		nameField( image ) {
+			const row = el( 'label', 'ds-media__namerow' );
+			const input = el( 'input', 'ds-media__nameinput' );
+			const ext = image.file.replace( /^.*(\.[a-z0-9]+)$/i, '$1' );
+			const stem = image.file.slice( 0, image.file.length - ext.length );
+
+			row.title = 'Rename: the file, its sizes and its original, and every template, part, page and field that uses it';
+
+			input.type = 'text';
+			input.value = stem;
+			input.spellcheck = false;
+			input.addEventListener( 'keydown', ( event ) => {
+				if ( event.key === 'Enter' ) {
+					event.preventDefault();
+					input.blur();
+				} else if ( event.key === 'Escape' ) {
+					input.value = stem;
+					input.blur();
+				}
+			} );
+			input.addEventListener( 'change', async () => {
+				const name = input.value.trim();
+
+				if ( ! name || name === stem ) {
+					input.value = stem;
+					return;
+				}
+
+				input.disabled = true;
+				row.append( ds.Dots.make() );
+
+				try {
+					const unsaved = Object.keys( ds.EditorPane.drafts( ( path ) => path.startsWith( 'themes/desk-theme/' ) ) );
+					const result = await ds.Api.mediaRename( image.id, name, unsaved );
+					const index = this.images.findIndex( ( other ) => other.id === image.id );
+
+					if ( index > -1 && result.image ) {
+						this.images[ index ] = result.image;
+					}
+
+					this.results[ image.id ] = 'Renamed to ' + result.image.file + ( result.files.length || result.posts ? ': updated ' + [ result.files.length ? result.files.length + ' theme file' + ( result.files.length === 1 ? '' : 's' ) : '', result.posts ? result.posts + ' page' + ( result.posts === 1 ? '' : 's' ) + ' or item' + ( result.posts === 1 ? '' : 's' ) : '' ].filter( Boolean ).join( ' and ' ) : '' ) + '.';
+
+					if ( result.files.length ) {
+						this.onFiles( result.files );
+					}
+				} catch ( error ) {
+					window.alert( error.message || 'Could not rename the image.' );
+				}
+
+				this.rerender();
+			} );
+
+			row.append( input, el( 'span', 'ds-media__ext', ext ) );
+			return row;
 		}
 
 		altField( image ) {

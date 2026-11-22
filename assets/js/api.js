@@ -65,13 +65,9 @@
 		// Converts images to WebP (again: make WebP ones once more from their original).
 		mediaConvert: ( ids, again ) => call( { path: NS + '/media/convert', method: 'POST', data: { ids, again } } ),
 
-		// Studio's uploader: one image through WordPress's own media upload (WebP, sizes as usual).
-		upload: ( file ) => {
-			const body = new window.FormData();
-
-			body.append( 'file', file, file.name );
-			return call( { path: '/wp/v2/media', method: 'POST', body } );
-		},
+		// Renames an image (all its files) and every place that uses it; skip = theme files with
+		// unsaved changes (refused if one of them uses it). { image, files, posts }
+		mediaRename: ( id, name, skip ) => call( { path: NS + '/media/rename', method: 'POST', data: { id, name, skip } } ),
 
 		mediaAlt: ( id, alt ) => call( { path: NS + '/media/alt', method: 'POST', data: { id, alt } } ),
 
