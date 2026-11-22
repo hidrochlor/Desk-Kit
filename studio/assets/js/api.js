@@ -165,6 +165,12 @@
 		deployGithub: () => call( { path: NS + '/deploy/github', method: 'POST' } ),
 		// Points this site folder at another GitHub repository (owner/name); sets Git up if needed.
 		deployRepo: ( repo ) => call( { path: NS + '/deploy/repo', method: 'POST', data: { repo } } ),
+		// "Set up this site" (new sites from `desk new`): { design, git, pushed, done, show, repo, name }
+		setup: () => call( { path: NS + '/setup' } ),
+		setupDesign: () => call( { path: NS + '/setup/design', method: 'POST' } ),
+		setupGithub: ( name ) => call( { path: NS + '/setup/github', method: 'POST', data: { name } } ),
+		setupPush: () => call( { path: NS + '/setup/push', method: 'POST' } ),
+		setupDismiss: ( on ) => call( { path: NS + '/setup/dismiss', method: 'POST', data: { on } } ),
 		deploySite: ( url ) => call( { path: NS + '/deploy/site', method: 'POST', data: { url } } ),
 		// { checks, files, deleted, warn, unpushed, empty, ready, message, pipeline }
 		deployReview: () => call( { path: NS + '/deploy/review', method: 'POST' } ),

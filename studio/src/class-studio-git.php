@@ -35,9 +35,10 @@ class Desk_Studio_Git {
 	 *
 	 * @param string[] $args    e.g. array( 'status', '--porcelain' ).
 	 * @param int      $timeout Seconds before it is stopped.
+	 * @param string   $stdin   Text git reads as input (git credential fill), or null.
 	 * @return array { code: int, out: string, err: string }
 	 */
-	public function run( array $args, $timeout = 60 ) {
+	public function run( array $args, $timeout = 60, $stdin = null ) {
 		$git = $this->binary();
 
 		if ( ! $git ) {
@@ -48,7 +49,7 @@ class Desk_Studio_Git {
 			);
 		}
 
-		return $this->exec( array_merge( array( $git ), $args ), $timeout );
+		return $this->exec( array_merge( array( $git ), $args ), $timeout, $stdin );
 	}
 
 	/** Like run(), but a failure becomes a WP_Error with git's own message. Returns the output. */
@@ -64,14 +65,19 @@ class Desk_Studio_Git {
 	}
 
 	/** Runs any program (php -l) with the same environment and timeout handling. */
-	public function exec( array $command, $timeout = 60 ) {
+	public function exec( array $command, $timeout = 60, $stdin = null ) {
 		$out = tempnam( get_temp_dir(), 'dgo' );
 		$err = tempnam( get_temp_dir(), 'dge' );
+		$in  = null === $stdin ? null : tempnam( get_temp_dir(), 'dgi' );
+
+		if ( $in ) {
+			file_put_contents( $in, (string) $stdin );
+		}
 
 		$process = proc_open(
 			$command,
 			array(
-				0 => array( 'file', 'NUL', 'r' ),
+				0 => array( 'file', $in ? $in : 'NUL', 'r' ),
 				1 => array( 'file', $out, 'w' ),
 				2 => array( 'file', $err, 'w' ),
 			),
@@ -118,6 +124,10 @@ class Desk_Studio_Git {
 
 		@unlink( $out ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		@unlink( $err ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+
+		if ( $in ) {
+			@unlink( $in ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
 
 		return $result;
 	}

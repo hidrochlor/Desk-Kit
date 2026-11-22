@@ -120,6 +120,7 @@ class Desk_Studio_Page {
 			'claude-settings',
 			'deploy-settings',
 			'deploy-panel',
+			'site-setup',
 			'app',
 		);
 
@@ -429,6 +430,7 @@ class Desk_Studio_Page {
 							<footer class="ds-modal__foot">
 								<span class="ds-site__status ds-dset__status"></span>
 								<span class="ds-dset__where">Saved in this laptop's Studio settings, not in the repo.</span>
+								<button type="button" class="ds-btn ds-btn--ghost ds-dset__setup">Set up this site</button>
 								<button type="button" class="ds-btn ds-btn--primary ds-dset__save">Save</button>
 							</footer>
 						</section>

@@ -135,7 +135,9 @@ function originAllowed( origin ) {
 }
 
 const token = crypto.randomBytes( 24 ).toString( 'hex' );
-const tokenData = JSON.stringify( { port: PORT, token, pid: process.pid } );
+// cwd: the site this helper serves. One helper (port 7681) serves one site at a time; Studio on
+// another site sees it is not theirs and restarts it there.
+const tokenData = JSON.stringify( { port: PORT, token, pid: process.pid, cwd: WORKDIR } );
 
 // Studio reads .token to know the helper runs. Written once listening, and again if it goes missing.
 function writeToken() {

@@ -1038,6 +1038,14 @@
 			const claude = new ds.ClaudeSettings( root.querySelector( '#ds-claude-settings' ), terminal );
 			const deploySettings = new ds.DeploySettings( root.querySelector( '#ds-deploy-settings' ) );
 			const panels = { site, claude, deploy: deploySettings };
+
+			// First run on a new site (made with `desk new`): design, GitHub, first push.
+			const setup = new ds.SiteSetup( root, { designSaved: () => this.canvas.reload() } );
+			setup.openIfNeeded();
+			root.querySelector( '.ds-dset__setup' ).addEventListener( 'click', () => {
+				modal.hidden = true;
+				setup.open();
+			} );
 			const closeSettings = () => {
 				modal.hidden = true;
 			};

@@ -27,6 +27,21 @@ class Desk_Studio_Helper {
 		return is_array( $data ) && ! empty( $data['port'] ) && ! empty( $data['token'] ) ? $data : null;
 	}
 
+	/**
+	 * Studio is shared by every site (a junction to the kit), and so is the helper. Its .token says
+	 * which wp-content it serves; a helper started from another site is not this one's.
+	 * A token without cwd (a helper from before this check) counts as this site's.
+	 */
+	private function serves_this_site( $data ) {
+		if ( empty( $data['cwd'] ) ) {
+			return true;
+		}
+
+		$norm = static fn( $dir ) => strtolower( rtrim( str_replace( '\\', '/', (string) $dir ), '/' ) );
+
+		return $norm( $data['cwd'] ) === $norm( WP_CONTENT_DIR );
+	}
+
 	/** True when something answers on the helper's port. */
 	private function answers( $port ) {
 		$socket = @fsockopen( '127.0.0.1', (int) $port, $errno, $errstr, 0.4 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
@@ -44,7 +59,7 @@ class Desk_Studio_Helper {
 	 */
 	public function status() {
 		$data    = $this->token_data();
-		$running = $data && $this->answers( $data['port'] );
+		$running = $data && $this->serves_this_site( $data ) && $this->answers( $data['port'] );
 
 		return array(
 			'running'   => (bool) $running,
@@ -93,6 +108,17 @@ class Desk_Studio_Helper {
 
 		if ( $status['running'] ) {
 			return $status;
+		}
+
+		// The helper runs, but for another site: stop it, this site gets its own.
+		$data = $this->token_data();
+
+		if ( $data && ! $this->serves_this_site( $data ) && $this->answers( $data['port'] ) ) {
+			$this->stop();
+
+			for ( $i = 0; $i < 20 && $this->answers( 7681 ); $i++ ) {
+				usleep( 250000 );
+			}
 		}
 
 		// Something already listens on the port but .token is missing. A current helper writes it
