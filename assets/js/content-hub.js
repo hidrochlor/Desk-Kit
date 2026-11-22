@@ -48,8 +48,7 @@
 		};
 
 		// onChanged(): types or templates changed (the Templates canvas reloads).
-		// chooseUpload(): WordPress's uploader; resolves when it closes.
-		constructor( nav, main, { onChanged, chooseUpload } ) {
+		constructor( nav, main, { onChanged } ) {
 			this.nav = nav;
 			this.main = main;
 			this.onChanged = onChanged;
@@ -63,7 +62,7 @@
 			this.autoOpen = true; // open the first item when none is open (off after closing one)
 			this.editor = null; // ItemEditor
 			this.items = [];
-			this.media = new ds.MediaHub( { chooseUpload } );
+			this.media = new ds.MediaHub();
 		}
 
 		find( slug ) {

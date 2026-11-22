@@ -50,8 +50,15 @@
 		[ 'other', 'Other', '' ],
 	];
 
+	// Hostinger's GitHub app pulls on its own schedule (often a few minutes). Look every 3 s for
+	// the first minute, then every 10 s, for up to 10 minutes.
 	const VERIFY_EVERY = 3000;
-	const VERIFY_FOR = 150000;
+	const VERIFY_SLOW = 10000;
+	const VERIFY_FOR = 600000;
+
+	function duration( seconds ) {
+		return seconds < 60 ? seconds + ' s' : Math.floor( seconds / 60 ) + ' min ' + ( seconds % 60 ) + ' s';
+	}
 
 	// The cloud icon in the canvas bar: review what goes, send it to staging, see it arrive,
 	// promote it to live, or go back. The server side is Desk_Studio_Deploy.
@@ -436,7 +443,7 @@
 				if ( check.id === id ) {
 					if ( line ) {
 						line.className = 'is-ok';
-						meta().textContent = 'checked at ' + seconds + ' s';
+						meta().textContent = 'arrived after ' + duration( seconds );
 					}
 
 					if ( target === 'staging' && this.result ) {
@@ -453,7 +460,7 @@
 				if ( Date.now() - started > VERIFY_FOR ) {
 					if ( line ) {
 						line.className = 'is-bad';
-						meta().textContent = 'not seen after ' + seconds + ' s';
+						meta().textContent = 'not seen after ' + duration( seconds ) + '. Press Redeploy in hPanel > Git, then open this panel again';
 					}
 
 					this.setPill( 'Sent, not seen yet', 'is-bad' );
@@ -461,10 +468,10 @@
 				}
 
 				if ( line ) {
-					meta().textContent = 'waiting… ' + seconds + ' s';
+					meta().textContent = 'waiting… ' + duration( seconds ) + ( seconds >= 30 ? ' (Hostinger can take a few minutes; Redeploy in hPanel > Git forces it)' : '' );
 				}
 
-				this.verifyTimer = setTimeout( tick, VERIFY_EVERY );
+				this.verifyTimer = setTimeout( tick, Date.now() - started < 60000 ? VERIFY_EVERY : VERIFY_SLOW );
 			};
 
 			this.verifyTimer = setTimeout( tick, 1500 );

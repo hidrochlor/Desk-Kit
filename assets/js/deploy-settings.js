@@ -19,7 +19,7 @@
 					url: el.querySelector( '.ds-dset__' + target ),
 					pill: el.querySelector( '[data-pill="' + target + '"]' ),
 				};
-				el.querySelector( '.ds-dset__check-' + target ).addEventListener( 'click', () => this.checkSite( target ) );
+				el.querySelector( '.ds-dset__check-' + target ).addEventListener( 'click', () => this.checkSite( target, true ) );
 			} );
 
 			el.querySelector( '.ds-dset__save' ).addEventListener( 'click', () => this.save() );
@@ -32,13 +32,25 @@
 			this.pill( this.githubPill, 'Not checked', '' );
 			Object.values( this.fields ).forEach( ( field ) => this.pill( field.pill, 'Not checked', '' ) );
 
+			let settings = null;
+
 			try {
-				this.fill( await ds.Api.deploySettings() );
+				settings = await ds.Api.deploySettings();
+				this.fill( settings );
 			} catch ( error ) {
 				this.say( error.message || 'Could not read the settings.', true );
 			}
 
+			// Each check is one request; the Api queue runs at most two at once.
 			this.checkGithub();
+
+			if ( settings && settings.stagingUrl ) {
+				this.checkSite( 'staging', false );
+			}
+
+			if ( settings && settings.liveOn && settings.liveUrl ) {
+				this.checkSite( 'live', false );
+			}
 		}
 
 		fill( settings ) {
@@ -74,8 +86,9 @@
 			}
 		}
 
-		// Saves first (the address as typed), then: does the site answer, has a deploy reached it?
-		async checkSite( target ) {
+		// Does the site answer, has a deploy reached it? From the Check button it saves first
+		// (the address as typed); when the tab opens it checks what is saved.
+		async checkSite( target, saveFirst ) {
 			const field = this.fields[ target ];
 
 			if ( ! field.url.value.trim() ) {
@@ -83,7 +96,7 @@
 				return;
 			}
 
-			if ( ! ( await this.save() ) ) {
+			if ( saveFirst && ! ( await this.save() ) ) {
 				return;
 			}
 

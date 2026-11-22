@@ -115,7 +115,6 @@
 
 			// Content hub: post types and fields. A change reloads the Templates canvas (new templates).
 			this.contentHub = new ds.ContentHub( root.querySelector( '#ds-hub-nav' ), root.querySelector( '#ds-hub-main' ), {
-				chooseUpload: () => this.chooseUpload(),
 				onChanged: () => {
 					this.typeCache = null;
 					this.templates.load().catch( () => {} );
@@ -622,37 +621,6 @@
 			if ( this.propsTarget ) {
 				this.actions.updateElement( this.propsTarget.target, this.propsTarget.select, changes );
 			}
-		}
-
-		// WordPress's uploader (Content hub > Media). Resolves when it closes.
-		chooseUpload() {
-			return new Promise( ( resolve ) => {
-				if ( ! window.wp || ! wp.media ) {
-					resolve();
-					return;
-				}
-
-				const frame = wp.media( { title: 'Upload images', library: { type: 'image' }, multiple: true, button: { text: 'Done' } } );
-
-				// WordPress saves alt text typed in the uploader on its own schedule; pressing Done right
-				// after typing can close the window before it does. So the alt text of the images
-				// uploaded here (they are selected) is saved by Studio before the list reloads.
-				frame.on( 'close', async () => {
-					const uploaded = frame.state().get( 'selection' ).models.filter( ( model ) => model.get( 'id' ) && model.get( 'alt' ) );
-
-					for ( const model of uploaded ) {
-						try {
-							await ds.Api.mediaAlt( model.get( 'id' ), model.get( 'alt' ) );
-						} catch ( error ) {
-							// The list shows what was saved.
-						}
-					}
-
-					resolve();
-				} );
-				frame.open();
-				frame.content.mode( 'upload' );
-			} );
 		}
 
 		// One image for the page (Selected panel, component properties): Studio's own Media

@@ -4662,22 +4662,25 @@ li.CodeMirror-hint-active {
 	font-size: 11px;
 }
 
-.ds-deploy__message,
-.ds-deploy__confirm,
-.ds-dset__input {
+/* .ds in front: WordPress admin's input[type=url] rule would otherwise paint it white. */
+.ds .ds-deploy__message,
+.ds .ds-deploy__confirm,
+.ds .ds-dset__input {
 	width: 100%;
+	min-height: 0;
 	padding: 6px 9px;
 	border: 1px solid var(--line);
 	border-radius: 6px;
 	background: var(--bg);
+	box-shadow: none;
 	color: var(--text);
 	font: inherit;
 	resize: vertical;
 }
 
-.ds-deploy__message:focus,
-.ds-deploy__confirm:focus,
-.ds-dset__input:focus {
+.ds .ds-deploy__message:focus,
+.ds .ds-deploy__confirm:focus,
+.ds .ds-dset__input:focus {
 	border-color: var(--accent);
 	outline: none;
 	box-shadow: none;
@@ -4762,20 +4765,106 @@ li.CodeMirror-hint-active {
 }
 
 /* The cloud icon: a framed button in the accent, so it reads as the one action that sends. */
+/* The cloud icon: a plain button like its neighbours; the cloud is filled white, the arrow cut
+   out in the bar's own colour. */
 #ds-deploy {
-	width: 28px;
-	height: 28px;
 	margin-left: 4px;
-	border: 1.5px solid var(--accent);
-	border-radius: 7px;
-	background: rgba( 139, 108, 240, 0.1 );
-	color: #e6e0ff;
 }
 
-#ds-deploy:hover,
-#ds-deploy.is-active {
-	background: var(--accent-soft);
+#ds-deploy .ds-icon {
+	width: 18px;
+	height: 18px;
+}
+
+#ds-deploy .ds-icon__cloud {
+	fill: #fff;
+	stroke: #fff;
+}
+
+#ds-deploy .ds-icon__arrow {
+	stroke: var(--panel);
+	stroke-width: 2;
+}
+
+#ds-deploy:hover .ds-icon__arrow,
+#ds-deploy.is-active .ds-icon__arrow {
+	stroke: var(--raised);
+}
+
+/* Deploy steps: the waiting note can be long; let it wrap under the step. */
+.ds-deploy__steps .ds-deploy__meta {
+	max-width: 60%;
+	text-align: right;
+	white-space: normal;
+}
+
+/* Content hub > Media: Studio's uploader (drop zone, cards on their way). */
+.ds-media__dropzone {
+	position: relative;
+}
+
+.ds-media__drop {
+	position: absolute;
+	inset: 8px;
+	z-index: 5;
+	display: none;
+	place-items: center;
+	border: 2px dashed var(--accent);
+	border-radius: 12px;
+	background: rgba( 21, 21, 24, 0.82 );
 	color: #fff;
+	font-size: 15px;
+	font-weight: 600;
+	pointer-events: none;
+}
+
+.ds-media__dropzone.is-dragging .ds-media__drop {
+	display: grid;
+}
+
+.ds-media__card.is-uploading {
+	cursor: default;
+}
+
+.ds-media__card.is-uploading img {
+	opacity: 0.45;
+}
+
+.ds-media__card.is-failed {
+	border-color: rgba( 239, 106, 126, 0.5 );
+}
+
+.ds-media__spinner {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 22px;
+	height: 22px;
+	margin: -11px 0 0 -11px;
+	border: 2px solid var(--accent);
+	border-top-color: transparent;
+	border-radius: 50%;
+	animation: ds-deploy-spin 0.8s linear infinite;
+}
+
+.ds-media__failed {
+	flex: 1;
+	min-width: 0;
+	color: var(--danger);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ds-media__dismiss {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--muted);
+	font: inherit;
+	font-size: 11px;
+	text-decoration: underline;
+	cursor: pointer;
 }
 
 .ds-dset__card {

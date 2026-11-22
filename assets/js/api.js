@@ -65,6 +65,14 @@
 		// Converts images to WebP (again: make WebP ones once more from their original).
 		mediaConvert: ( ids, again ) => call( { path: NS + '/media/convert', method: 'POST', data: { ids, again } } ),
 
+		// Studio's uploader: one image through WordPress's own media upload (WebP, sizes as usual).
+		upload: ( file ) => {
+			const body = new window.FormData();
+
+			body.append( 'file', file, file.name );
+			return call( { path: '/wp/v2/media', method: 'POST', body } );
+		},
+
 		mediaAlt: ( id, alt ) => call( { path: NS + '/media/alt', method: 'POST', data: { id, alt } } ),
 
 		// Deletes the unused ones among these: { deleted: [ids], kept: [ { id, reason } ] }.

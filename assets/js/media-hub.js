@@ -49,8 +49,8 @@
 			return ( mime.split( '/' )[ 1 ] || '?' ).replace( 'jpeg', 'jpg' ).toUpperCase();
 		}
 
-		constructor( { chooseUpload } ) {
-			this.chooseUpload = chooseUpload;
+		constructor() {
+			this.uploads = []; // files on their way: { key, name, size, preview, state: uploading | failed, error }
 			this.images = [];
 			this.filter = 'all';
 			this.selected = null;
@@ -172,29 +172,17 @@
 
 			title.append( el( 'span', 'dashicons dashicons-format-image' ), el( 'span', '', 'Media' ) );
 			upload.type = 'button';
-			upload.addEventListener( 'click', async () => {
-				const before = new Set( this.images.map( ( image ) => image.id ) );
-
-				await this.chooseUpload();
-				await this.load();
-
-				// While picking, the image just uploaded is the one on show.
-				const added = this.images.find( ( image ) => ! before.has( image.id ) );
-
-				if ( this.choosing && added ) {
-					this.selected = added.id;
-				}
-
-				this.rerender();
-			} );
+			upload.title = 'Pick images to upload (or drop them anywhere here)';
+			upload.addEventListener( 'click', () => this.pickFiles() );
 			head.append( title, this.qualityPicker(), upload );
 
-			const split = el( 'div', 'ds-hub__split has-editor' );
+			const split = el( 'div', 'ds-hub__split has-editor ds-media__dropzone' );
 			const left = el( 'section', 'ds-media__left' );
 			const panel = el( 'aside', 'ds-itemed ds-media__panel' );
 
 			left.append( this.summary(), this.grid() );
-			split.append( left, panel );
+			split.append( left, panel, el( 'div', 'ds-media__drop', 'Drop images to upload' ) );
+			this.dropZone( split );
 			main.replaceChildren( ...( this.choosing ? [ this.chooseBar() ] : [] ), head, split );
 			this.details( panel );
 		}
@@ -275,18 +263,19 @@
 			const images = this.shown();
 			const box = el( 'div', 'ds-media__grid' );
 
-			if ( ! this.images.length ) {
-				box.append( el( 'p', 'ds-media__empty', 'No images yet. Press "+ Upload" to add the first ones: they become WebP as they arrive.' ) );
+			if ( ! this.images.length && ! this.uploads.length ) {
+				box.append( el( 'p', 'ds-media__empty', 'No images yet. Drop images here, or press "+ Upload": they become WebP as they arrive.' ) );
 				return box;
 			}
 
-			if ( ! images.length ) {
+			if ( ! images.length && ! this.uploads.length ) {
 				box.append( el( 'p', 'ds-media__empty', 'Nothing here: every image passes this check.' ) );
 				return box;
 			}
 
 			const cards = el( 'div', 'ds-media__cards' + ( this.picked.size ? ' is-picking' : '' ) );
 
+			this.uploads.forEach( ( upload ) => cards.append( this.uploadCard( upload ) ) );
 			images.forEach( ( image ) => cards.append( this.card( image, images ) ) );
 
 			if ( this.picked.size ) {
@@ -295,6 +284,125 @@
 
 			box.append( cards );
 			return box;
+		}
+
+		// ---- Uploading (Studio's own uploader: WordPress's media upload, so WebP happens as usual) ----
+
+		pickFiles() {
+			const input = document.createElement( 'input' );
+
+			input.type = 'file';
+			input.multiple = true;
+			input.accept = 'image/*';
+			input.addEventListener( 'change', () => this.upload( [ ...input.files ] ) );
+			input.click();
+		}
+
+		// Dropping files anywhere on the grid or the details uploads them.
+		dropZone( zone ) {
+			const hasFiles = ( event ) => event.dataTransfer && [ ...event.dataTransfer.types ].includes( 'Files' );
+
+			zone.addEventListener( 'dragover', ( event ) => {
+				if ( hasFiles( event ) ) {
+					event.preventDefault();
+					event.dataTransfer.dropEffect = 'copy';
+					zone.classList.add( 'is-dragging' );
+				}
+			} );
+			zone.addEventListener( 'dragleave', ( event ) => {
+				if ( ! zone.contains( event.relatedTarget ) ) {
+					zone.classList.remove( 'is-dragging' );
+				}
+			} );
+			zone.addEventListener( 'drop', ( event ) => {
+				if ( hasFiles( event ) ) {
+					event.preventDefault();
+					zone.classList.remove( 'is-dragging' );
+					this.upload( [ ...event.dataTransfer.files ] );
+				}
+			} );
+		}
+
+		// Uploads go through the Api queue (two at a time). When done, the list reloads and the
+		// last one uploaded is selected, so its alt text can be typed at once.
+		async upload( files ) {
+			const images = files.filter( ( file ) => /^image\//.test( file.type ) );
+			const skipped = files.length - images.length;
+
+			if ( skipped ) {
+				window.alert( skipped === 1 ? '1 file is not an image and was left out.' : skipped + ' files are not images and were left out.' );
+			}
+
+			if ( ! images.length ) {
+				return;
+			}
+
+			const entries = images.map( ( file ) => ( {
+				key: 'u' + Date.now() + Math.random(),
+				name: file.name,
+				size: file.size,
+				preview: URL.createObjectURL( file ),
+				state: 'uploading',
+				file,
+			} ) );
+			let last = null;
+
+			this.uploads.unshift( ...entries );
+			this.rerender();
+
+			await Promise.all(
+				entries.map( async ( entry ) => {
+					try {
+						const result = await ds.Api.upload( entry.file );
+
+						last = result.id;
+						this.uploads = this.uploads.filter( ( other ) => other !== entry );
+						URL.revokeObjectURL( entry.preview );
+					} catch ( error ) {
+						entry.state = 'failed';
+						entry.error = error.message || 'Upload failed.';
+					}
+
+					this.rerender();
+				} )
+			);
+
+			await this.load();
+
+			if ( last && this.find( last ) ) {
+				this.selected = last;
+			}
+
+			this.rerender();
+		}
+
+		uploadCard( upload ) {
+			const card = el( 'div', 'ds-media__card is-uploading' + ( upload.state === 'failed' ? ' is-failed' : '' ) );
+			const thumb = el( 'div', 'ds-media__thumb' );
+			const img = el( 'img' );
+			const line = el( 'span', 'ds-media__line' );
+
+			img.src = upload.preview;
+			img.alt = '';
+			thumb.append( img );
+
+			if ( upload.state === 'uploading' ) {
+				thumb.append( el( 'span', 'ds-media__spinner' ) );
+				line.append( el( 'span', 'ds-media__weight', 'Uploading · ' + MediaHub.size( upload.size ) ) );
+			} else {
+				const dismiss = el( 'button', 'ds-media__dismiss', 'Dismiss' );
+
+				dismiss.type = 'button';
+				dismiss.addEventListener( 'click', () => {
+					URL.revokeObjectURL( upload.preview );
+					this.uploads = this.uploads.filter( ( other ) => other !== upload );
+					this.rerender();
+				} );
+				line.append( el( 'span', 'ds-media__failed', upload.error ), dismiss );
+			}
+
+			card.append( thumb, el( 'span', 'ds-media__name', upload.name ), line );
+			return card;
 		}
 
 		card( image, shown ) {

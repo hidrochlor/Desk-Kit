@@ -104,7 +104,7 @@ Every image in the Media Library, and what it costs the page.
 - **Right:** the image you click (nothing is selected when Media opens). Its quality, original vs served weight, every size WordPress made, alt text (it saves when you leave the box), and **Used on**: which part, template, component, page, post, featured image or field shows it. **Delete** appears only when nothing uses it.
 - **WebP quality** (top): 82 is balanced, 90 sharper and bigger, 60/70 smaller. New uploads use it at once. Images made at another quality show a **Re-make** button; re-making always starts from the original file, so switching from 82 to 90 and back loses nothing.
 - **Delete several:** tick images (the box in a card's corner; Shift-click ticks a range, **Select all unused** ticks every unused one). The bar above the cards deletes the ticked ones. Images still used somewhere are never deleted: the bar says how many will be kept.
-- **+ Upload** opens WordPress's uploader. Alt text typed there is kept.
+- **Uploading:** drop images anywhere on the Media tab, or press **+ Upload** to pick them. Each one shows as a card while it uploads; when they are done, the last one is selected so you can type its alt text.
 - **Choosing an image for the page:** **Choose image** / **Change image** in the Selected panel (and an image property of a component copy) opens this Media view with a purple bar on top. Click an image, then **Use this image** in its details, or double-click it. **+ Upload** works here too: the new image is the one shown. **Cancel**, Esc or closing the view leaves the page as it was.
 - **Removing an image:** **Remove image** in the Selected panel takes the picture out and keeps the empty image (pick another with **Choose image**). To remove the element itself, use the row's **Delete** in Structure (or the Delete key).
 - **Images and deploy:** your uploads folder deploys with the theme. On the server the image address is switched to the server's own (staging included) and its smaller sizes are found from the files, so nothing to do by hand. These images do not show in the server's Media Library.
@@ -151,6 +151,7 @@ Deploying:
 - Sending again updates the same pages and items; it never makes copies. An empty page with the same address on the server (About, Contact) is filled in, not doubled.
 - Blog posts, comments and form entries made on the server are never touched, and nothing is deleted there. A page or item you delete here stays on the server; delete it there by hand.
 - Deleted images stay on the server unless you tick "also remove deleted uploads".
+- Hostinger copies a push on its own schedule, often within a few minutes. Studio keeps looking for up to 10 minutes. **Redeploy** in hPanel > Git makes it copy at once.
 
 ## Lean page output
 
