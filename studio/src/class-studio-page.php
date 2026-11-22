@@ -436,6 +436,13 @@ class Desk_Studio_Page {
 						</section>
 						<section class="ds-modal__content ds-design" id="ds-site" data-settings-panel="site" hidden>
 							<div class="ds-design__body">
+								<h3>Runtime plugin</h3>
+								<div class="ds-runtime">
+									<span class="ds-runtime__versions">This site <strong class="ds-runtime__site">…</strong> · kit <strong class="ds-runtime__kit">…</strong></span>
+									<button type="button" class="ds-btn ds-runtime__update" hidden>Update from kit</button>
+								</div>
+								<p class="ds-design__help ds-runtime__note"></p>
+								<p class="ds-design__help">The runtime is edited in desk-kit only. Update copies it here (your content types and switches stay) and makes one commit; the next deploy sends it.</p>
 								<h3>Uploads</h3>
 								<label class="ds-props__check">
 									<input type="checkbox" class="ds-site__svg">

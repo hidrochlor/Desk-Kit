@@ -84,6 +84,10 @@ class Desk_Studio_Services {
 		return $this->once( 'setup', fn() => new Desk_Studio_Setup( $this->design(), $this->compiler(), $this->deploy(), new Desk_Studio_Git() ) );
 	}
 
+	public function runtime_update() {
+		return $this->once( 'runtime_update', fn() => new Desk_Studio_Runtime_Update( new Desk_Studio_Git() ) );
+	}
+
 	public function deploy_api() {
 		return $this->once( 'deploy_api', fn() => new Desk_Studio_Deploy_Api( $this->deploy() ) );
 	}

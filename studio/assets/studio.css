@@ -6078,3 +6078,15 @@ li.CodeMirror-hint-active {
 	pointer-events: none;
 	opacity: 0.5;
 }
+
+/* Settings > Site > Runtime plugin: versions + Update from kit. */
+.ds-runtime {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.ds-runtime__note.is-error {
+	color: var(--danger);
+}

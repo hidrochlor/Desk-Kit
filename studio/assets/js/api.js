@@ -165,6 +165,9 @@
 		deployGithub: () => call( { path: NS + '/deploy/github', method: 'POST' } ),
 		// Points this site folder at another GitHub repository (owner/name); sets Git up if needed.
 		deployRepo: ( repo ) => call( { path: NS + '/deploy/repo', method: 'POST', data: { repo } } ),
+		// The site's desk-runtime against the kit's: { site, kit, state, changed, message }
+		runtime: () => call( { path: NS + '/runtime' } ),
+		updateRuntime: () => call( { path: NS + '/runtime/update', method: 'POST' } ),
 		// "Set up this site" (new sites from `desk new`): { design, git, pushed, done, show, repo, name }
 		setup: () => call( { path: NS + '/setup' } ),
 		setupDesign: () => call( { path: NS + '/setup/design', method: 'POST' } ),
