@@ -289,28 +289,32 @@
 			this.board.render();
 		}
 
+		// A floating card, as in Content > Media: its head (status, Save) stays at the top, the
+		// lists under it scroll. One Save saves every menu.
 		renderSide() {
-			const scroll = this.side.scrollTop;
-			const head = el( 'header', 'ds-tokens__head' );
+			const scroll = this.sideBody ? this.sideBody.scrollTop : 0;
+			const card = el( 'div', 'ds-itemed ds-tokens__card' );
+			const head = el( 'header', 'ds-itemed__head ds-tokens__head' );
+			const body = el( 'div', 'ds-itemed__body ds-tokens__body' );
 			const save = el( 'button', 'ds-btn ds-btn--primary', 'Save' );
 
 			save.type = 'button';
-			save.title = 'Save the design (Ctrl+S). Writes theme.json, design.json and styles/_tokens.scss.';
+			save.title = 'Save the whole design, every menu (Ctrl+S). Writes theme.json, design.json and styles/_tokens.scss.';
 			save.addEventListener( 'click', () => this.save() );
 			this.statusEl = el( 'p', 'ds-tokens__status' );
 			head.append( this.statusEl, save );
 
-			const parts = [ head ];
-
-			this.info.lists.forEach( ( list ) => parts.push( this.listHead( list ), this.listEl( list ) ) );
+			this.info.lists.forEach( ( list ) => body.append( this.listHead( list ), this.listEl( list ) ) );
 
 			if ( this.menu === 'output' ) {
-				parts.push( this.outputSide() );
+				body.append( this.outputSide() );
 			}
 
-			parts.push( el( 'p', 'ds-note ds-tokens__help', this.help() ) );
-			this.side.replaceChildren( ...parts );
-			this.side.scrollTop = scroll;
+			body.append( el( 'p', 'ds-note ds-tokens__help', this.help() ) );
+			card.append( head, body );
+			this.side.replaceChildren( card );
+			this.sideBody = body;
+			body.scrollTop = scroll;
 			this.paintStatus();
 		}
 
