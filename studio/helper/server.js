@@ -152,6 +152,28 @@ function writeToken() {
 
 // With no Studio page connected (terminal or file watcher) for this long, the helper stops itself,
 // so closing Studio does not leave it running. Long enough to visit WP admin and come back.
+// Files dropped, pasted or picked in Studio's Claude panel (screenshots, notes) are saved here and
+// their path is pasted into Claude's prompt. Claude reads images by path.
+const ATTACH_DIR = path.join( os.tmpdir(), 'desk-studio-chat' );
+const ATTACH_MAX = 20 * 1024 * 1024;
+
+function saveAttachment( name, base64 ) {
+	const data = Buffer.from( base64, 'base64' );
+
+	if ( ! data.length || data.length > ATTACH_MAX ) {
+		return null;
+	}
+
+	fs.mkdirSync( ATTACH_DIR, { recursive: true } );
+
+	const clean = path.basename( String( name || 'file' ) ).replace( /[^\w.-]+/g, '-' ).slice( -80 ) || 'file';
+	const stamp = new Date().toISOString().replace( /[-:T]/g, '' ).slice( 0, 14 );
+	const file = path.join( ATTACH_DIR, stamp + '-' + crypto.randomBytes( 3 ).toString( 'hex' ) + '-' + clean );
+
+	fs.writeFileSync( file, data );
+	return file;
+}
+
 const IDLE_MS = Number( process.env.DESK_IDLE_MS ) || 60000;
 let idleTimer = null;
 
@@ -269,6 +291,19 @@ wss.on( 'connection', ( ws, url ) => {
 
 		if ( message.t === 'in' && typeof message.d === 'string' ) {
 			shell.write( message.d );
+		} else if ( message.t === 'attach' && typeof message.data === 'string' ) {
+			let file = null;
+
+			try {
+				file = saveAttachment( message.name, message.data );
+			} catch ( error ) {
+				file = null;
+			}
+
+			if ( file ) {
+				// As a paste, so Claude Code turns an image path into an attached image and nothing is sent yet.
+				shell.write( '\x1b[200~' + ( /\s/.test( file ) ? '"' + file + '"' : file ) + '\x1b[201~ ' );
+			}
 		} else if ( message.t === 'resize' && message.cols > 0 && message.rows > 0 ) {
 			shell.resize( Math.floor( message.cols ), Math.floor( message.rows ) );
 		}

@@ -8,7 +8,7 @@
 	//
 	// A row reads its name (given here, stored as WordPress's block name, not in the HTML), else
 	// its BEM class, else what it is (Div, Heading, Paragraph). Its class is shown dimmed.
-	// The selected row has buttons: Name, Class, Auto-BEM (sections), Delete.
+	// The selected row has buttons: Name, Class, Auto-BEM (sections), Add to chat, Delete.
 	// Rows can be dragged: top or bottom edge = before or after, middle of a section or div = inside.
 	// Keys: F2 names, Delete removes, arrows move through the rows and open or close them.
 	class StructureTree {
@@ -20,6 +20,7 @@
 			class: '<path d="M10 4L7 20M17 4l-3 16M5 9h15M4 15h15"/>',
 			bem: '<path d="M5 19L15 9M14 4v3M14 11v3M10 7.5h-3M21 7.5h-3M17 5l2-2M17 10l2 2"/>',
 			delete: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+			chat: '<path d="M4 5h16v11H9l-5 4V5z"/><path d="M12 8v5M9.5 10.5h5"/>',
 		};
 
 		static TYPES = { paragraph: 'Paragraph', heading: 'Heading', image: 'Image', list: 'List', 'list-item': 'Item', quote: 'Quote', buttons: 'Buttons', button: 'Button' };
@@ -606,6 +607,10 @@
 
 			if ( item.isTop && ! item.isComponent && ! item.isLoop ) {
 				button( 'bem', 'Auto-BEM: classes from the names inside', () => this.on.onAutoBem( item ) );
+			}
+
+			if ( this.on.onAddToChat ) {
+				button( 'chat', 'Add to the Claude prompt', () => this.on.onAddToChat( item ) );
 			}
 
 			button( 'delete', 'Delete (Del)', () => this.on.onDelete( item ) );

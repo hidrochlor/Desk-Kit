@@ -168,7 +168,7 @@ class Desk_Studio_Deploy {
 	// ---- What is where ----
 
 	/** What the site repository tracks: only what Studio builds (the same allow-list everywhere). */
-	const GITIGNORE = "# Allow-list: track only what we built. Everything else stays out of Git.\n/*\n!/.gitignore\n!/themes/\n/themes/*\n!/themes/desk-theme/\n!/plugins/\n/plugins/*\n!/plugins/desk-runtime/\n# Uploads deploy too: images in theme files point at them (Runtime fixes the address per server).\n!/uploads/\n# Content from Studio (pages, posts, Content hub items, Media Library entries); Runtime reads it in.\n!/desk-content/\n";
+	const GITIGNORE = "# Allow-list: track only what we built. Everything else stays out of Git.\n/*\n!/.gitignore\n!/themes/\n/themes/*\n!/themes/desk-theme/\n!/plugins/\n/plugins/*\n!/plugins/desk-runtime/\n# Uploads deploy too, only Studio's own folder (uploads made on a server stay safe): images in theme files point at them.\n!/uploads/\n/uploads/*\n!/uploads/desk/\n# Content from Studio (pages, posts, Content hub items, Media Library entries); Runtime reads it in.\n!/desk-content/\n";
 
 	/**
 	 * Settings > Deploy: point this site folder at a GitHub repository (owner/name or its address).

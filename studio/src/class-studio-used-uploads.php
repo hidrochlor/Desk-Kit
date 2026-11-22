@@ -33,8 +33,8 @@ class Desk_Studio_Used_Uploads {
 		foreach ( $files as $file ) {
 			$text = (string) file_get_contents( $file );
 
-			// Addresses of upload files, plain or JSON-escaped ("uploads\/2026\/11\/x.webp").
-			if ( preg_match_all( '#uploads(?:/|\\\\/)(\d{4}(?:/|\\\\/)\d{2}(?:/|\\\\/)[^"\'\s()<>?\#\\\\]+)#', $text, $found ) ) {
+			// Addresses of upload files, plain or JSON-escaped ("uploads\/2026\/11\/x.webp", "uploads/desk/2026/11/x.webp").
+			if ( preg_match_all( '#uploads(?:/|\\\\/)((?:desk(?:/|\\\\/))?\d{4}(?:/|\\\\/)\d{2}(?:/|\\\\/)[^"\'\s()<>?\#\\\\]+)#', $text, $found ) ) {
 				foreach ( $found[1] as $rel ) {
 					$refs[ str_replace( '\\/', '/', $rel ) ] = true;
 				}

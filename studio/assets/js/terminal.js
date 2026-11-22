@@ -23,6 +23,12 @@
 
 			this.term.onData( ( data ) => this.send( { t: 'in', d: data } ) );
 
+			// xterm turns Ctrl+V into a ^V key and blocks the browser's paste, so a copied screenshot
+			// never arrived. Let the browser paste: ChatContext takes images, xterm takes text.
+			this.term.attachCustomKeyEventHandler( ( event ) =>
+				! ( event.type === 'keydown' && ( event.ctrlKey || event.metaKey ) && ! event.altKey && event.key.toLowerCase() === 'v' )
+			);
+
 			new ResizeObserver( () => this.resize() ).observe( container );
 			connectBtn.addEventListener( 'click', () => this.connect( { start: true } ) );
 
@@ -43,6 +49,32 @@
 			if ( this.socket && this.socket.readyState === WebSocket.OPEN ) {
 				this.socket.send( JSON.stringify( message ) );
 			}
+		}
+
+		get connected() {
+			return !! this.socket && this.socket.readyState === WebSocket.OPEN;
+		}
+
+		// Puts text in Claude's prompt as a paste (nothing is sent until Enter).
+		paste( text ) {
+			this.term.paste( text );
+			this.term.focus();
+		}
+
+		// Sends a file to the helper, which saves it in a temp folder and pastes its path.
+		async attach( file ) {
+			const buffer = await file.arrayBuffer();
+			const bytes = new Uint8Array( buffer );
+			let binary = '';
+
+			for ( let i = 0; i < bytes.length; i += 0x8000 ) {
+				binary += String.fromCharCode.apply( null, bytes.subarray( i, i + 0x8000 ) );
+			}
+
+			const name = file.name || 'screenshot.' + ( ( file.type.split( '/' )[ 1 ] || 'png' ).replace( 'jpeg', 'jpg' ) );
+
+			this.send( { t: 'attach', name, data: btoa( binary ) } );
+			this.term.focus();
 		}
 
 		setStatus( text, isError = false ) {

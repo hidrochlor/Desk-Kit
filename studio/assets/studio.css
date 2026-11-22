@@ -920,7 +920,8 @@ li.CodeMirror-hint-active {
 	cursor: row-resize;
 }
 
-.ds.no-editor .ds-split--row,
+/* Only the editor's own handle: the Selected panel's handle (also a row handle) stays. */
+.ds.no-editor .ds-split[data-split='editor'],
 .ds.no-editor .ds-editor {
 	display: none;
 }
@@ -1210,6 +1211,67 @@ li.CodeMirror-hint-active {
 
 .ds-terminal .xterm {
 	height: 100%;
+}
+
+.ds-terminal.is-drop {
+	outline: 2px dashed var(--accent, #8b5cf6);
+	outline-offset: -6px;
+}
+
+/* Context bar under the terminal */
+
+.ds-ctx {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 10px;
+	border-top: 1px solid var(--line);
+	background: var(--panel);
+}
+
+.ds-ctx__pins {
+	display: contents;
+}
+
+.ds-ctx__btn {
+	padding: 3px 9px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.ds-ctx__btn:hover {
+	border-color: var(--accent, #8b5cf6);
+}
+
+.ds-ctx__btn--quiet {
+	border-style: dashed;
+	color: var(--muted);
+}
+
+.ds-ctx__pin {
+	max-width: 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ds-ctx__field {
+	flex: 1;
+	min-width: 160px;
+	padding: 3px 8px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+	font-size: 12px;
 }
 
 /* Buttons */

@@ -39,6 +39,7 @@
 				onName: ( entry, value ) => this.actions.name( entry, value ),
 				onClass: ( entry, value ) => this.actions.setClass( entry, value ),
 				onAutoBem: ( entry ) => this.actions.autoBem( entry ),
+				onAddToChat: () => this.chat && this.chat.act( 'selected' ),
 				componentTitle: ( name ) => this.componentTitle( name ),
 			} );
 
@@ -864,7 +865,31 @@
 
 		// The note Claude reads to know what "this" means (plugins/desk-studio/.selection.md).
 		writeSelection( data ) {
+			this.selected = data;
 			ds.Api.saveSelection( data ).catch( () => {} );
+		}
+
+		// The selected element as one line for Claude's prompt.
+		selectionText() {
+			const s = this.selected;
+
+			if ( ! s || ! s.file ) {
+				return '';
+			}
+
+			let text = '[element ' + ( s.cls ? '.' + s.cls : '(no class)' );
+
+			if ( s.count > 1 ) {
+				text += ' (copy ' + ( s.index + 1 ) + ' of ' + s.count + ')';
+			}
+
+			text += ' in ' + s.file + ':' + s.line;
+
+			if ( s.styles ) {
+				text += ', styles ' + s.styles + ( s.stylesLine ? ':' + s.stylesLine : ' (no rule yet)' );
+			}
+
+			return text + ']';
 		}
 
 		// ---- Saving and changes on disk ----
@@ -1034,6 +1059,8 @@
 				root.querySelector( '#ds-term-status' ),
 				root.querySelector( '#ds-term-connect' )
 			);
+			// The bar under it: files, screenshots, the selected element and pinned files into the prompt.
+			this.chat = new ds.ChatContext( root.querySelector( '#ds-ctx' ), terminal, { selected: () => this.selectionText() } );
 			const site = new ds.SiteSettings( root.querySelector( '#ds-site' ) );
 			const claude = new ds.ClaudeSettings( root.querySelector( '#ds-claude-settings' ), terminal );
 			const deploySettings = new ds.DeploySettings( root.querySelector( '#ds-deploy-settings' ) );

@@ -117,6 +117,7 @@ class Desk_Studio_Page {
 			'design-view',
 			'site-settings',
 			'terminal',
+			'chat-context',
 			'claude-settings',
 			'deploy-settings',
 			'deploy-panel',
@@ -301,6 +302,13 @@ class Desk_Studio_Page {
 					<button type="button" class="ds-btn" id="ds-term-connect">Connect</button>
 				</header>
 				<div class="ds-terminal" id="ds-terminal"></div>
+				<div class="ds-ctx" id="ds-ctx">
+					<button type="button" class="ds-ctx__btn" data-ctx="file" title="Attach a screenshot or file (or paste / drop it on the terminal)">+ File</button>
+					<button type="button" class="ds-ctx__btn" data-ctx="selected" title="Add the selected element (file, line, class) to the prompt">+ Selected</button>
+					<span class="ds-ctx__pins"></span>
+					<button type="button" class="ds-ctx__btn ds-ctx__btn--quiet" data-ctx="pin" title="Pin a file Claude should read often, such as your design system (path from wp-content)">Pin…</button>
+					<input type="file" class="ds-ctx__input" multiple hidden>
+				</div>
 			</aside>
 
 			<section class="ds-view" data-view="templates" hidden>

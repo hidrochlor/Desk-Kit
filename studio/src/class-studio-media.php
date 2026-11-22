@@ -7,7 +7,8 @@
  *
  * REST: GET media; POST media/convert { ids, again }; POST media/alt { id, alt };
  *       POST media/delete { ids } (unused ones only); POST media/quality { quality };
- *       POST media/rename { id, name, skip } (all its files, and every place that points at them).
+ *       POST media/rename { id, name, skip } (all its files, and every place that points at them);
+ *       POST media/move { skip } (older uploads into uploads/desk/, a batch per request).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -38,7 +39,7 @@ class Desk_Studio_Media {
 
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
-			'/media/(?P<action>convert|alt|delete|quality|rename)',
+			'/media/(?P<action>convert|alt|delete|quality|rename|move)',
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'action' ),
@@ -70,6 +71,7 @@ class Desk_Studio_Media {
 			'images'     => array_values( array_filter( $images ) ),
 			'quality'    => (int) $this->site_settings->read()['imageQuality'],
 			'canConvert' => class_exists( 'Desk_Images' ) && wp_image_editor_supports( array( 'mime_type' => 'image/webp' ) ),
+			'toMove'     => count( $this->outside_desk() ),
 		);
 	}
 
@@ -93,6 +95,9 @@ class Desk_Studio_Media {
 
 			case 'rename':
 				return $this->rename( $id, (string) $request['name'], array_map( 'strval', (array) $request['skip'] ) );
+
+			case 'move':
+				return $this->move( array_map( 'strval', (array) $request['skip'] ) );
 
 			case 'quality':
 				$saved = $this->site_settings->save( array( 'imageQuality' => (int) $request['quality'] ) );
@@ -241,7 +246,7 @@ class Desk_Studio_Media {
 		}
 
 		// Theme files that point at these files: refused while one has unsaved changes.
-		$theme_files = $this->theme_files_with( $rel_dir, $map );
+		$theme_files = $this->theme_files_with( $this->address_pairs( $rel_dir, $map ) );
 		$blocked     = array_values( array_intersect( array_keys( $theme_files ), $skip ) );
 
 		if ( $blocked ) {
@@ -331,8 +336,7 @@ class Desk_Studio_Media {
 	}
 
 	/** Theme files (relative to wp-content) that contain one of the old addresses: path -> text. */
-	private function theme_files_with( $rel_dir, array $map ) {
-		$pairs = $this->address_pairs( $rel_dir, $map );
+	private function theme_files_with( array $pairs ) {
 		$theme = WP_CONTENT_DIR . '/' . self::THEME;
 		$found = array();
 		$paths = array_merge(
@@ -385,6 +389,168 @@ class Desk_Studio_Media {
 		}
 
 		return count( $changed );
+	}
+
+	// ---- Move into uploads/desk/ ----
+
+	const MOVE_BATCH = 20;
+
+	/** Media Library entries (any kind) whose files are not in uploads/desk/ yet. */
+	private function outside_desk() {
+		global $wpdb;
+
+		$prefix = Desk_Studio_Upload_Folder::FOLDER . '/';
+
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_attached_file' AND meta_value NOT LIKE %s", $wpdb->esc_like( $prefix ) . '%' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * Moves older uploads (uploads/2026/11/...) into uploads/desk/2026/11/..., a batch per request:
+	 * every file of each entry (served file, sizes, kept original), its metadata, and every place
+	 * that points at them (theme files, post content, field values). Studio's deploys then only
+	 * write into uploads/desk/, never into the folders WordPress uses on a server.
+	 *
+	 * @return array|WP_Error { moved, left, files: [theme files changed], posts, failed: [ { id, reason } ] }
+	 */
+	private function move( array $skip ) {
+		set_time_limit( 120 );
+
+		$ids    = array_slice( $this->outside_desk(), 0, self::MOVE_BATCH );
+		$base   = trailingslashit( wp_upload_dir()['basedir'] );
+		$plan   = array();
+		$failed = array();
+
+		foreach ( $ids as $id ) {
+			$attached = (string) get_post_meta( $id, '_wp_attached_file', true );
+			$meta     = wp_get_attachment_metadata( $id );
+			$meta     = is_array( $meta ) ? $meta : array();
+			$rel_dir  = dirname( $attached );
+			$rel_dir  = '.' === $rel_dir ? '' : $rel_dir . '/';
+			$names    = array( wp_basename( $attached ) );
+
+			if ( ! empty( $meta['original_image'] ) ) {
+				$names[] = $meta['original_image'];
+			}
+
+			foreach ( $meta['sizes'] ?? array() as $size ) {
+				if ( ! empty( $size['file'] ) ) {
+					$names[] = $size['file'];
+				}
+			}
+
+			$plan[ $id ] = array(
+				'attached' => $attached,
+				'meta'     => $meta,
+				'from'     => $rel_dir,
+				'to'       => Desk_Studio_Upload_Folder::FOLDER . '/' . $rel_dir,
+				'names'    => array_values( array_unique( $names ) ),
+			);
+		}
+
+		// Old address -> new, plain and as written inside block attributes (\/).
+		$pairs = array();
+
+		foreach ( $plan as $item ) {
+			foreach ( $item['names'] as $name ) {
+				$old = 'uploads/' . $item['from'] . $name;
+				$new = 'uploads/' . $item['to'] . $name;
+
+				$pairs[ $old ] = $new;
+				$pairs[ str_replace( '/', '\/', $old ) ] = str_replace( '/', '\/', $new );
+			}
+		}
+
+		$theme_files = $pairs ? $this->theme_files_with( $pairs ) : array();
+		$blocked     = array_values( array_intersect( array_keys( $theme_files ), $skip ) );
+
+		if ( $blocked ) {
+			return new WP_Error( 'desk_studio_media', 'Save these first (they use images being moved): ' . implode( ', ', $blocked ), array( 'status' => 409 ) );
+		}
+
+		foreach ( $plan as $id => $item ) {
+			$target = $base . $item['to'];
+
+			if ( ! wp_mkdir_p( $target ) ) {
+				$failed[] = array( 'id' => $id, 'reason' => 'could not make ' . $item['to'] );
+				continue;
+			}
+
+			$done = array();
+			$ok   = true;
+
+			foreach ( $item['names'] as $name ) {
+				$from = $base . $item['from'] . $name;
+
+				if ( ! is_file( $from ) ) {
+					continue; // A size that was never made, or already gone.
+				}
+
+				if ( is_file( $target . $name ) || ! @rename( $from, $target . $name ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+					$ok = false;
+					break;
+				}
+
+				$done[] = $name;
+			}
+
+			if ( ! $ok ) {
+				foreach ( $done as $name ) {
+					@rename( $target . $name, $base . $item['from'] . $name ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+				}
+
+				$failed[] = array( 'id' => $id, 'reason' => 'could not move ' . $item['attached'] . ' (open somewhere, or a file of that name is already there)' );
+				continue;
+			}
+
+			$meta = $item['meta'];
+
+			if ( ! empty( $meta['file'] ) ) {
+				$meta['file'] = $item['to'] . wp_basename( $meta['file'] );
+				wp_update_attachment_metadata( $id, $meta );
+			}
+
+			update_post_meta( $id, '_wp_attached_file', $item['to'] . wp_basename( $item['attached'] ) );
+			wp_update_post(
+				array(
+					'ID'   => $id,
+					'guid' => trailingslashit( wp_upload_dir()['baseurl'] ) . $item['to'] . wp_basename( $item['attached'] ),
+				)
+			);
+		}
+
+		// Failed entries keep their old addresses.
+		foreach ( $failed as $fail ) {
+			foreach ( $plan[ $fail['id'] ]['names'] as $name ) {
+				$old = 'uploads/' . $plan[ $fail['id'] ]['from'] . $name;
+				unset( $pairs[ $old ], $pairs[ str_replace( '/', '\/', $old ) ] );
+			}
+		}
+
+		$changed = array();
+
+		foreach ( $theme_files as $rel => $text ) {
+			$new = strtr( $text, $pairs );
+
+			if ( $new !== $text ) {
+				file_put_contents( WP_CONTENT_DIR . '/' . $rel, $new );
+				$changed[] = $rel;
+			}
+		}
+
+		$posts = $pairs ? $this->rewrite_database( $pairs ) : 0;
+		$left  = count( $this->outside_desk() );
+
+		if ( ! $left ) {
+			( new Desk_Studio_Upload_Folder() )->update_gitignore();
+		}
+
+		return array(
+			'moved'  => count( $plan ) - count( $failed ),
+			'left'   => $left,
+			'files'  => $changed,
+			'posts'  => $posts,
+			'failed' => $failed,
+		);
 	}
 
 	private function is_image( $id ) {

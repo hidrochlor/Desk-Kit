@@ -37,6 +37,10 @@ Settings > Claude starts and stops the helper that runs `claude` for the termina
 - **Start / Stop**: the helper runs in the background, with no window. It stops by itself one minute after you close Studio (no Studio page connected), or when you press Stop. Going to WP admin and back within a minute keeps it running; later, "Start automatically" (or Start) brings it back.
 - **Start Claude automatically when Studio opens**: tick it once and the terminal just works when you open Studio.
 - The terminal's own **Start** button does the same when Claude is off.
+- **Give Claude context** with the bar under the terminal. Nothing is sent until you press Enter, so add things, then type what you want ("build this hero"):
+  - **+ File**, or paste a screenshot (Ctrl+V) or drop a file on the terminal: it is saved in a temp folder and its path goes into the prompt. Claude sees images.
+  - **+ Selected** (or the speech-bubble button on the selected Structure row): the element you last clicked, as its class, file and line, and its SCSS rule. Add several, then say what to do.
+  - **Pin…**: a file Claude should read often, path from wp-content. Your design system is `themes/desk-theme/styles/_tokens.scss`. Click the pin to add `@file` to the prompt; right-click it to unpin. Pins are kept in this browser.
 - If it will not start, the last lines of `plugins/desk-studio/helper/helper.log` show why (Settings > Claude shows them too). It needs Node.js.
 
 ## Templates

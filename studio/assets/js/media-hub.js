@@ -58,6 +58,7 @@
 			this.selected = null;
 			this.quality = 82;
 			this.canConvert = false;
+			this.toMove = 0; // older uploads not in uploads/desk/ yet
 			this.results = {}; // id -> what the last convert did ("Re-made at 90: 19 KB -> 26 KB")
 			this.picked = new Set(); // ids ticked for a bulk action
 			this.anchor = null; // the last ticked id (shift-click ticks the range from it)
@@ -104,6 +105,7 @@
 			this.images = data.images;
 			this.quality = data.quality;
 			this.canConvert = data.canConvert;
+			this.toMove = data.toMove || 0;
 			this.loaded = true;
 
 			// Nothing is opened by itself (Victor): the details wait for a click.
@@ -234,6 +236,16 @@
 				button.disabled = Boolean( this.busy );
 				button.addEventListener( 'click', () => this.convert( todo.map( ( image ) => image.id ), false ) );
 				box.append( button );
+			}
+
+			if ( this.toMove ) {
+				const move = el( 'button', 'ds-btn ds-media__convertall', this.busy || 'Move ' + this.toMove + ' to uploads/desk' );
+
+				move.title = 'Older uploads sit in WordPress\'s own folders (uploads/2026/11). Moved into Studio\'s folder, a deploy never writes over images uploaded on the server. Every page, part and field that uses them is updated.';
+				move.type = 'button';
+				move.disabled = Boolean( this.busy );
+				move.addEventListener( 'click', () => this.moveAll() );
+				box.append( move );
 			}
 
 			return box;
@@ -1004,6 +1016,49 @@
 
 			this.busy = '';
 			this.rerender();
+		}
+
+		// Older uploads into uploads/desk/, a batch per request, until none are left (or none move).
+		async moveAll() {
+			if ( this.busy || ! window.confirm( 'Move ' + this.toMove + ' older uploads into uploads/desk/? Theme files, pages and fields that use them are updated. Deploy afterwards with "also remove deleted uploads" ticked.' ) ) {
+				return;
+			}
+
+			const skip = Object.keys( ds.EditorPane.drafts( ( path ) => path.startsWith( 'themes/desk-theme/' ) ) );
+			const failed = [];
+			const files = new Set();
+			let moved = 0;
+
+			try {
+				while ( this.toMove ) {
+					this.busy = 'Moving… ' + moved + ' done';
+					this.rerender();
+
+					const result = await ds.Api.mediaMove( skip );
+
+					moved += result.moved;
+					result.files.forEach( ( file ) => files.add( file ) );
+					failed.push( ...result.failed );
+					this.toMove = result.left;
+
+					if ( ! result.moved ) {
+						break;
+					}
+				}
+			} catch ( error ) {
+				window.alert( error.message || 'Could not move them.' );
+			}
+
+			this.busy = '';
+			await this.reload();
+
+			if ( files.size ) {
+				this.onFiles( [ ...files ] );
+			}
+
+			if ( failed.length ) {
+				window.alert( moved + ' moved. Not moved:\n' + failed.map( ( fail ) => '#' + fail.id + ': ' + fail.reason ).join( '\n' ) );
+			}
 		}
 
 		async remove( image ) {

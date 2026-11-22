@@ -72,7 +72,11 @@
 		// unsaved changes (refused if one of them uses it). { image, files, posts }
 		mediaRename: ( id, name, skip ) => call( { path: NS + '/media/rename', method: 'POST', data: { id, name, skip } } ),
 
-		mediaAlt: ( id, alt ) => call( { path: NS + '/media/alt', method: 'POST', data: { id, alt } } ),
+		// Moves a batch of older uploads into uploads/desk/ (and every place that uses them).
+		// { moved, left, files, posts, failed: [ { id, reason } ] }
+		mediaMove: ( skip ) => call( { path: NS + '/media/move', method: 'POST', data: { skip } } ),
+
+		mediaAlt:( id, alt ) => call( { path: NS + '/media/alt', method: 'POST', data: { id, alt } } ),
 
 		// Deletes the unused ones among these: { deleted: [ids], kept: [ { id, reason } ] }.
 		mediaDelete: ( ids ) => call( { path: NS + '/media/delete', method: 'POST', data: { ids } } ),

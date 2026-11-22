@@ -24,6 +24,9 @@ class Desk_Studio_Plugin {
 
 		$this->services = new Desk_Studio_Services();
 
+		// New uploads go to uploads/desk/ (deploys never write into WordPress's folders on a server).
+		( new Desk_Studio_Upload_Folder() )->register();
+
 		add_filter( 'show_admin_bar', array( $this, 'hide_toolbar_in_preview' ) );
 		( new Desk_Studio_Preview() )->register();
 		$this->services->drafts()->register(); // only does something on the canvas page
