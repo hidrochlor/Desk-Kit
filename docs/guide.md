@@ -139,6 +139,7 @@ Switches for the site itself. They are saved in `plugins/desk-runtime/settings.j
 ## Deploy (cloud icon, bottom right)
 
 Set it up once in **Settings > Deploy**:
+- **GitHub repository:** the repository this site deploys to (owner/name). For a new site, make an empty private repository on GitHub, type it here and press **Check**: Studio connects the site folder to it (and sets up Git if the folder has none). Then connect the Hostinger site to the same repository in hPanel.
 - **Staging address:** the site's address, e.g. `https://your-site.hostingersite.com`. Pasting an admin page is fine: Studio keeps only the address. Press **Check**.
 - **What a deploy sends:** switches for Theme, Runtime plugin, Pages, Posts, Content hub items (on) and Uploads (off). Switch Uploads on when you added images the server needs (theme images, item images). Anything switched off waits on the laptop until you switch it on.
 - **Live:** tick "Live is set up on Hostinger" only once the live site has its own Git connection (branch `live`).

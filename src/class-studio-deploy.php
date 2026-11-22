@@ -166,6 +166,56 @@ class Desk_Studio_Deploy {
 
 	// ---- What is where ----
 
+	/** What the site repository tracks: only what Studio builds (the same allow-list everywhere). */
+	const GITIGNORE = "# Allow-list: track only what we built. Everything else stays out of Git.\n/*\n!/.gitignore\n!/themes/\n/themes/*\n!/themes/desk-theme/\n!/plugins/\n/plugins/*\n!/plugins/desk-runtime/\n# Uploads deploy too: images in theme files point at them (Runtime fixes the address per server).\n!/uploads/\n# Content from Studio (pages, posts, Content hub items, Media Library entries); Runtime reads it in.\n!/desk-content/\n";
+
+	/**
+	 * Settings > Deploy: point this site folder at a GitHub repository (owner/name or its address).
+	 * A folder without Git gets it first (branch main, the allow-list .gitignore). The repository
+	 * must exist on GitHub and be reachable with this laptop's sign-in.
+	 *
+	 * @return array|WP_Error Like check_github().
+	 */
+	public function set_repo( $input ) {
+		$input = trim( (string) $input );
+
+		if ( ! preg_match( '#^(?:https?://(?:[^@/]+@)?github\.com/|git@github\.com:)?([\w.-]+)/([\w.-]+?)(?:\.git)?/?$#i', $input, $match ) ) {
+			return $this->error( 'Type the repository as owner/name, e.g. your-account/your-site.' );
+		}
+
+		$url = 'https://github.com/' . $match[1] . '/' . $match[2] . '.git';
+
+		// Reachable with this laptop's GitHub sign-in? (Create it on GitHub first: empty and private.)
+		$reach = $this->git->run( array( 'ls-remote', '--heads', $url ), 30 );
+
+		if ( 0 !== $reach['code'] ) {
+			return $this->error( 'GitHub has no repository ' . $match[1] . '/' . $match[2] . ' that this laptop can reach. Create it on GitHub first (private, empty), then Check again.', 404 );
+		}
+
+		if ( ! is_dir( $this->git->dir() . '/.git' ) ) {
+			$init = $this->git->must( array( 'init', '-q', '-b', 'main' ) );
+
+			if ( is_wp_error( $init ) ) {
+				return $init;
+			}
+
+			if ( ! is_file( $this->git->dir() . '/.gitignore' ) ) {
+				file_put_contents( $this->git->dir() . '/.gitignore', self::GITIGNORE );
+			}
+		}
+
+		$has_origin = 0 === $this->git->run( array( 'remote', 'get-url', 'origin' ) )['code'];
+		$set        = $this->git->must( $has_origin ? array( 'remote', 'set-url', 'origin', $url ) : array( 'remote', 'add', 'origin', $url ) );
+
+		if ( is_wp_error( $set ) ) {
+			return $set;
+		}
+
+		$this->git->run( array( 'fetch', '--quiet', 'origin' ), 60 );
+
+		return $this->check_github();
+	}
+
 	/** The repository on GitHub, as owner/name. */
 	public function repo() {
 		$url = trim( (string) $this->git->run( array( 'remote', 'get-url', 'origin' ) )['out'] );
@@ -175,7 +225,8 @@ class Desk_Studio_Deploy {
 
 	public function branch() {
 		if ( null === $this->branch ) {
-			$this->branch = trim( (string) $this->git->run( array( 'rev-parse', '--abbrev-ref', 'HEAD' ) )['out'] );
+			// symbolic-ref also answers in a new repository with no commit yet.
+			$this->branch = trim( (string) $this->git->run( array( 'symbolic-ref', '--short', 'HEAD' ) )['out'] );
 		}
 
 		return $this->branch;
@@ -183,6 +234,10 @@ class Desk_Studio_Deploy {
 
 	/** Settings > Deploy "Check connection": can this laptop reach the repository on GitHub? */
 	public function check_github() {
+		if ( ! is_dir( $this->git->dir() . '/.git' ) ) {
+			return new WP_Error( 'desk_deploy', 'This site folder has no Git yet. Type the repository (owner/name) and press Check to set it up.', array( 'status' => 409 ) );
+		}
+
 		$result = $this->git->run( array( 'ls-remote', '--heads', 'origin' ), 30 );
 
 		if ( 0 !== $result['code'] ) {

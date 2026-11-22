@@ -23,7 +23,14 @@
 			} );
 
 			el.querySelector( '.ds-dset__save' ).addEventListener( 'click', () => this.save() );
-			el.querySelector( '.ds-dset__check-github' ).addEventListener( 'click', () => this.checkGithub() );
+			el.querySelector( '.ds-dset__check-github' ).addEventListener( 'click', () => this.githubButton() );
+			this.repo.addEventListener( 'keydown', ( event ) => {
+				if ( event.key === 'Enter' ) {
+					event.preventDefault();
+					this.githubButton();
+				}
+			} );
+			this.currentRepo = '';
 			this.liveOn.addEventListener( 'change', () => this.showLive() );
 		}
 
@@ -75,14 +82,42 @@
 			this.pill( this.githubPill, 'Checking…', '' );
 
 			try {
-				const info = await ds.Api.deployGithub();
-
-				this.repo.textContent = info.repo;
-				this.el.querySelector( '.ds-dset__branch' ).textContent = info.branch;
-				this.pill( this.githubPill, 'Connected', 'is-ok' );
+				this.showRepo( await ds.Api.deployGithub() );
 			} catch ( error ) {
 				this.pill( this.githubPill, 'Not reachable', 'is-bad' );
 				this.say( error.message || 'GitHub did not answer.', true );
+			}
+		}
+
+		showRepo( info ) {
+			this.currentRepo = info.repo;
+			this.repo.value = info.repo;
+			this.el.querySelector( '.ds-dset__branch' ).textContent = info.branch || 'main';
+			this.pill( this.githubPill, 'Connected', 'is-ok' );
+		}
+
+		// Check: the same repository is checked; another one (a new site) is switched to, after asking.
+		async githubButton() {
+			const typed = this.repo.value.trim().replace( /^https?:\/\/(?:[^@/]+@)?github\.com\//i, '' ).replace( /\.git\/?$/i, '' );
+
+			if ( ! typed || typed.toLowerCase() === this.currentRepo.toLowerCase() ) {
+				this.checkGithub();
+				return;
+			}
+
+			if ( ! window.confirm( 'Send this site to github.com/' + typed + ' from now on?\n\nThe repository must already exist on GitHub (private, empty for a new site). The next deploy pushes this site\'s files there.' ) ) {
+				this.repo.value = this.currentRepo;
+				return;
+			}
+
+			this.pill( this.githubPill, 'Switching…', '' );
+
+			try {
+				this.showRepo( await ds.Api.deployRepo( typed ) );
+				this.say( 'This site now deploys to github.com/' + typed + '. In hPanel, connect the Hostinger site to the same repository.' );
+			} catch ( error ) {
+				this.pill( this.githubPill, 'Not changed', 'is-bad' );
+				this.say( error.message || 'Could not switch the repository.', true );
 			}
 		}
 

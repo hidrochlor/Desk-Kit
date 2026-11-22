@@ -21,6 +21,7 @@ class Desk_Studio_Deploy_Api {
 			'/deploy'          => array( 'GET', fn() => $this->deploy->public_settings() ),
 			'/deploy/settings' => array( 'POST', fn( $request ) => $this->deploy->save_settings( $request->get_json_params() ) ),
 			'/deploy/github'   => array( 'POST', fn() => $this->deploy->check_github() ),
+			'/deploy/repo'     => array( 'POST', fn( $request ) => $this->deploy->set_repo( (string) $request->get_param( 'repo' ) ) ),
 			'/deploy/site'     => array( 'POST', fn( $request ) => $this->deploy->check_site( (string) $request->get_param( 'url' ) ) ),
 			'/deploy/review'   => array( 'POST', fn() => $this->deploy->review() ),
 			'/deploy/pipeline' => array( 'GET', fn() => $this->deploy->pipeline() ),

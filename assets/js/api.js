@@ -157,6 +157,8 @@
 		deploySettings: () => call( { path: NS + '/deploy' } ),
 		saveDeploySettings: ( data ) => call( { path: NS + '/deploy/settings', method: 'POST', data } ),
 		deployGithub: () => call( { path: NS + '/deploy/github', method: 'POST' } ),
+		// Points this site folder at another GitHub repository (owner/name); sets Git up if needed.
+		deployRepo: ( repo ) => call( { path: NS + '/deploy/repo', method: 'POST', data: { repo } } ),
 		deploySite: ( url ) => call( { path: NS + '/deploy/site', method: 'POST', data: { url } } ),
 		// { checks, files, deleted, warn, unpushed, empty, ready, message, pipeline }
 		deployReview: () => call( { path: NS + '/deploy/review', method: 'POST' } ),

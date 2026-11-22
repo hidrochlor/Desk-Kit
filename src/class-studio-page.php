@@ -183,6 +183,9 @@ class Desk_Studio_Page {
 			'save'     => '<path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
 			'database' => '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
 			'deploy'   => '<path class="ds-icon__cloud" d="M7.2 18.5a4.6 4.6 0 0 1-.7-9.15 6 6 0 0 1 11.4 1.4 3.9 3.9 0 0 1-.3 7.75z"/><path class="ds-icon__arrow" d="M12 16v-5.5M9.5 13l2.5-2.5 2.5 2.5"/>',
+			'github'   => '<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/>',
+			'server'   => '<rect x="3" y="3.5" width="18" height="7" rx="2"/><rect x="3" y="13.5" width="18" height="7" rx="2"/><path d="M7 7h.01M7 17h.01"/>',
+			'globe'    => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
 			'palette'  => '<path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11.5" r="1.2"/><circle cx="10" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
 		);
 
@@ -192,7 +195,7 @@ class Desk_Studio_Page {
 	public function render() {
 		$icons = array();
 
-		foreach ( array( 'box', 'folder', 'terminal', 'sliders', 'exit', 'desktop', 'tablet', 'phone', 'reload', 'plus', 'close', 'panels', 'tree', 'layout', 'section', 'div', 'heading', 'paragraph', 'image', 'link', 'loop', 'save', 'deploy', 'database', 'palette' ) as $name ) {
+		foreach ( array( 'box', 'folder', 'terminal', 'sliders', 'exit', 'desktop', 'tablet', 'phone', 'reload', 'plus', 'close', 'panels', 'tree', 'layout', 'section', 'div', 'heading', 'paragraph', 'image', 'link', 'loop', 'save', 'deploy', 'database', 'palette', 'github', 'server', 'globe' ) as $name ) {
 			$icons[ $name ] = $this->icon( $name );
 		}
 		?>
@@ -374,21 +377,23 @@ class Desk_Studio_Page {
 						<section class="ds-modal__content ds-design ds-dset" id="ds-deploy-settings" data-settings-panel="deploy" hidden>
 							<div class="ds-design__body">
 								<h3>Where Studio sends your site</h3>
-								<div class="ds-dset__card">
-									<div class="ds-dset__cardhead"><strong>GitHub repository</strong><span class="ds-deploy__pill" data-pill="github"></span></div>
-									<p class="ds-dset__line"><code class="ds-dset__repo">…</code> · branch <code class="ds-dset__branch">main</code></p>
-									<p class="ds-design__help">The repository this site folder already pushes to. Studio uses the GitHub sign-in already on this laptop (the one VS Code uses) and stores no password or token.</p>
-									<button type="button" class="ds-btn ds-dset__check-github">Check connection</button>
+								<div class="ds-dset__pair">
+									<div class="ds-dset__card">
+										<div class="ds-dset__cardhead"><span class="ds-dset__icon"><?php echo $icons['github']; // phpcs:ignore WordPress.Security.EscapeOutput ?></span><strong>GitHub repository</strong><span class="ds-deploy__pill" data-pill="github"></span></div>
+										<p class="ds-design__help">Where this site's code goes, branch <code class="ds-dset__branch">main</code>. Uses this laptop's GitHub sign-in.</p>
+										<label class="ds-dset__label">Repository (owner/name or its address)</label>
+										<div class="ds-dset__row"><input type="text" class="ds-dset__input ds-dset__repo" placeholder="your-account/your-site" spellcheck="false"><button type="button" class="ds-btn ds-dset__check-github">Check</button></div>
+									</div>
+									<div class="ds-dset__card">
+										<div class="ds-dset__cardhead"><span class="ds-dset__icon"><?php echo $icons['server']; // phpcs:ignore WordPress.Security.EscapeOutput ?></span><strong>Staging on Hostinger</strong><span class="ds-deploy__pill" data-pill="staging"></span></div>
+										<p class="ds-design__help">Hostinger copies <code>main</code> into this site's <code>wp-content</code>. Studio checks it arrived.</p>
+										<label class="ds-dset__label">Staging address</label>
+										<div class="ds-dset__row"><input type="url" class="ds-dset__input ds-dset__staging" placeholder="https://your-site.com" spellcheck="false"><button type="button" class="ds-btn ds-dset__check-staging">Check</button></div>
+									</div>
 								</div>
 								<div class="ds-dset__card">
-									<div class="ds-dset__cardhead"><strong>Staging on Hostinger</strong><span class="ds-deploy__pill" data-pill="staging"></span></div>
-									<p class="ds-design__help">Hostinger copies every push to <code>main</code> into the staging site's <code>wp-content</code>, usually within seconds. Studio reads this address to see that a deploy arrived.</p>
-									<label class="ds-dset__label">Staging address</label>
-									<div class="ds-dset__row"><input type="url" class="ds-dset__input ds-dset__staging" placeholder="https://your-site.com/staging" spellcheck="false"><button type="button" class="ds-btn ds-dset__check-staging">Check</button></div>
-								</div>
-								<div class="ds-dset__card">
-									<div class="ds-dset__cardhead"><strong>Live site</strong><span class="ds-deploy__pill" data-pill="live"></span></div>
-									<p class="ds-design__help">Live follows its own branch, <code>live</code>. Nothing reaches it until you press Promote in the Deploy panel and type <code>live</code>.</p>
+									<div class="ds-dset__cardhead"><span class="ds-dset__icon"><?php echo $icons['globe']; // phpcs:ignore WordPress.Security.EscapeOutput ?></span><strong>Live site</strong><span class="ds-deploy__pill" data-pill="live"></span></div>
+									<p class="ds-design__help">Follows its own branch, <code>live</code>: nothing reaches it until you Promote in the Deploy panel and type <code>live</code>.</p>
 									<label class="ds-props__check"><input type="checkbox" class="ds-dset__live-on"> Live is set up on Hostinger (branch <code>live</code>)</label>
 									<div class="ds-dset__live-fields" hidden>
 										<label class="ds-dset__label">Live address</label>

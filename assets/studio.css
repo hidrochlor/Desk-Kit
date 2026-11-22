@@ -4589,6 +4589,12 @@ li.CodeMirror-hint-active {
 	overflow: hidden;
 }
 
+/* The panel body scrolls; nothing in it may shrink to fit (the file boxes hide their overflow,
+   so the browser squeezed them instead of scrolling when the list was long). */
+.ds-deploy__body > * {
+	flex-shrink: 0;
+}
+
 .ds-deploy__boxhead {
 	display: flex;
 	justify-content: space-between;
@@ -4982,6 +4988,24 @@ li.CodeMirror-hint-active {
 	cursor: pointer;
 }
 
+/* GitHub and staging side by side; the live card below spans the row. */
+.ds-dset__pair {
+	display: grid;
+	grid-template-columns: repeat( auto-fit, minmax( 260px, 1fr ) );
+	gap: 10px;
+	margin-bottom: 10px;
+}
+
+.ds-dset__pair .ds-dset__card {
+	margin: 0;
+}
+
+/* The field row sits at the card's foot, so both cards line up. */
+.ds-dset__pair .ds-dset__label {
+	margin-top: auto;
+	padding-top: 4px;
+}
+
 .ds-dset__card {
 	display: flex;
 	flex-direction: column;
@@ -4998,11 +5022,40 @@ li.CodeMirror-hint-active {
 	margin: 0;
 }
 
+/* Icon tile, then the title, the status pill pushed to the right; all on one centre line. */
 .ds-dset__cardhead {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	gap: 10px;
 	width: 100%;
+	margin-bottom: 2px;
+}
+
+.ds-dset__cardhead strong {
+	font-size: 13px;
+	line-height: 1;
+}
+
+.ds-dset__cardhead .ds-deploy__pill {
+	margin-left: auto;
+}
+
+.ds-dset__icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--bg);
+	color: var(--accent);
+}
+
+.ds-dset__icon .ds-icon {
+	display: block;
+	width: 16px;
+	height: 16px;
 }
 
 .ds-dset__line {
