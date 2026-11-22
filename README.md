@@ -9,3 +9,8 @@ The tools behind every Desk site. Lives at `C:\dev\desk-kit` on the laptop. Neve
 | `theme-starter/` | blank Desk theme (header, footer, empty home) | a copy in `wp-content/themes/desk-theme`, then it belongs to the site |
 
 Edit the runtime here, never in a site's copy. Project notes for Claude Code: `studio/CLAUDE.md`.
+
+## New site
+
+Once per laptop: `npm link` in `C:\dev\desk-kit` (makes the `desk` command).
+Per site: create it in Local > right-click > Open site shell > `desk new` > open Studio.

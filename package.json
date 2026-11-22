@@ -1,0 +1,12 @@
+{
+  "name": "desk-kit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The tools behind every Desk site: Studio, the runtime, the starter theme.",
+  "bin": {
+    "desk": "bin/desk.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
