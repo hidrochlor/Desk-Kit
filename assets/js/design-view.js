@@ -32,23 +32,29 @@
 			colors: { title: 'Colors', single: 'color', code: ( s ) => '$color-' + s, vars: ( s ) => '$color-' + s + '   var(--color-' + s + ')', usage: ( s ) => 'color-' + s },
 			fonts: { title: 'Fonts', single: 'font', code: ( s ) => '$font-' + s, vars: ( s ) => '$font-' + s + '   var(--font-' + s + ')', usage: ( s ) => 'font-' + s },
 			styles: { title: 'Styles', single: 'style', code: ( s ) => '@include text-' + s, vars: ( s ) => '@include text-' + s + ';', usage: ( s ) => 'mixin-' + s },
-			sizes: { title: 'Sizes', single: 'size' },
-			space: { title: 'Spacing', single: 'step' },
-			layout: { title: 'Layout', single: 'token' },
+			sizes: { title: 'Sizes', single: 'size', group: 'text' },
+			space: { title: 'Spacing', single: 'step', group: 'space' },
+			layout: { title: 'Widths', single: 'token' },
+			corners: { title: 'Corners', single: 'corner size', group: 'radius' },
 			effects: { title: 'Effects', single: 'token' },
 		};
+
+		static PLUS = '<svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
 		static MENUS = [
 			{ id: 'colors', label: 'Colors', lists: [ 'colors' ] },
 			{ id: 'fonts', label: 'Fonts', lists: [ 'fonts' ] },
 			{ id: 'text', label: 'Text', lists: [ 'sizes', 'styles' ] },
 			{ id: 'spacing', label: 'Spacing', lists: [ 'space' ] },
-			{ id: 'layout', label: 'Layout', lists: [ 'layout' ] },
+			{ id: 'layout', label: 'Layout', lists: [ 'layout', 'corners' ] },
 			{ id: 'effects', label: 'Effects', lists: [ 'effects' ] },
 			{ id: 'output', label: 'Output', lists: [] },
 		];
 
 		static EDITABLE = [ 'colors', 'fonts', 'styles' ];
+
+		// Lists with a + in their header: the editable ones, and the scales' steps (a step more).
+		static ADDABLE = [ 'colors', 'fonts', 'sizes', 'styles', 'space', 'corners' ];
 
 		// "Dark Blue" -> "dark-blue": the code name SCSS uses. Styles may start with a digit.
 		static slugify( text, list ) {
@@ -72,7 +78,7 @@
 			this.onSaved = onSaved;
 			this.onFiles = onFiles;
 			this.menu = 'colors';
-			this.rows = { colors: [], fonts: [], styles: [], sizes: [], space: [], layout: [], effects: [] };
+			this.rows = { colors: [], fonts: [], styles: [], sizes: [], space: [], layout: [], corners: [], effects: [] };
 			this.scale = null;
 			this.defaults = null;
 			this.usage = {};
@@ -161,8 +167,10 @@
 				made( 'layout', { token: 'content-width', name: 'Content width', look: 'width', px: sc.layout.content, css: sc.layout.content + 'px', help: 'The widest text and cards get: max-width: $content-width.' } ),
 				made( 'layout', { token: 'wide-width', name: 'Wide width', look: 'width', px: sc.layout.wide, css: sc.layout.wide + 'px', help: 'For wider blocks: big images, galleries.' } ),
 				made( 'layout', { token: 'gutter', name: 'Side padding', look: 'gutter', min: sc.layout.gutter[ 0 ], max: sc.layout.gutter[ 1 ], css: S.fluid( sc.layout.gutter[ 0 ], sc.layout.gutter[ 1 ] ), help: 'Space at the left and right of the page, so text never touches the screen edge.' } ),
-				...S.radii( sc ).map( ( r ) => made( 'layout', { token: 'radius-' + r.slug, name: 'Corner ' + r.slug.toUpperCase(), look: 'radius', px: r.px, css: S.num( r.px, 1 ) + 'px' } ) ),
-				made( 'layout', { token: 'radius-full', name: 'Corner full', look: 'radius', px: 999, css: '999px', help: 'Pills and circles.' } ),
+			];
+			this.rows.corners = [
+				...S.radii( sc ).map( ( r ) => made( 'corners', { token: 'radius-' + r.slug, slug: r.slug, e: r.e, name: 'Corner ' + r.slug.toUpperCase(), look: 'radius', px: r.px, css: S.num( r.px, 1 ) + 'px' } ) ),
+				made( 'corners', { token: 'radius-full', name: 'Corner full', look: 'radius', px: 999, css: '999px', help: 'Pills and circles.' } ),
 			];
 			this.rows.effects = [
 				made( 'effects', { token: 'border', name: 'Border', look: 'border', css: S.num( fx.border, 1 ) + 'px solid ' + color( fx.borderColor ), help: 'Also $border-width and $border-color on their own.' } ),
@@ -284,41 +292,17 @@
 		renderSide() {
 			const scroll = this.side.scrollTop;
 			const head = el( 'header', 'ds-tokens__head' );
-			const title = el( 'span', 'ds-tokens__title', this.info.label );
 			const save = el( 'button', 'ds-btn ds-btn--primary', 'Save' );
-			const lists = this.info.lists;
-			const single = lists.length === 1 && DesignView.EDITABLE.includes( lists[ 0 ] );
 
 			save.type = 'button';
 			save.title = 'Save the design (Ctrl+S). Writes theme.json, design.json and styles/_tokens.scss.';
 			save.addEventListener( 'click', () => this.save() );
-			head.append( title );
-
-			if ( single ) {
-				head.append( this.addButton( lists[ 0 ], 'ds-btn', '+ Add' ) );
-			}
-
-			head.append( save );
-
 			this.statusEl = el( 'p', 'ds-tokens__status' );
+			head.append( this.statusEl, save );
 
-			const parts = [ head, this.statusEl ];
+			const parts = [ head ];
 
-			lists.forEach( ( list ) => {
-				if ( lists.length > 1 ) {
-					const listHead = el( 'div', 'ds-tokens__listhead' );
-
-					listHead.append( el( 'span', '', DesignView.KINDS[ list ].title ) );
-
-					if ( DesignView.EDITABLE.includes( list ) ) {
-						listHead.append( this.addButton( list, 'ds-linkbtn', '+ Add ' + DesignView.KINDS[ list ].single ) );
-					}
-
-					parts.push( listHead );
-				}
-
-				parts.push( this.listEl( list ) );
-			} );
+			this.info.lists.forEach( ( list ) => parts.push( this.listHead( list ), this.listEl( list ) ) );
 
 			if ( this.menu === 'output' ) {
 				parts.push( this.outputSide() );
@@ -328,6 +312,26 @@
 			this.side.replaceChildren( ...parts );
 			this.side.scrollTop = scroll;
 			this.paintStatus();
+		}
+
+		// A list's header: its name, how many, and + when it can grow. The one way to add anything.
+		listHead( list ) {
+			const head = el( 'div', 'ds-tokens__listhead' );
+			const kind = DesignView.KINDS[ list ];
+
+			head.append( el( 'span', 'ds-tokens__listname', kind.title ), el( 'span', 'ds-media__count', String( this.rows[ list ].length ) ) );
+
+			if ( DesignView.ADDABLE.includes( list ) ) {
+				const add = el( 'button', 'ds-iconbtn ds-tokens__add' );
+
+				add.type = 'button';
+				add.title = kind.group ? 'Add a bigger ' + kind.single : 'Add a ' + kind.single;
+				add.innerHTML = DesignView.PLUS;
+				add.addEventListener( 'click', () => this.add( list ) );
+				head.append( add );
+			}
+
+			return head;
 		}
 
 		help() {
@@ -340,15 +344,6 @@
 				effects: 'box-shadow: $shadow-m; border: $border; background: $overlay; transition: color $transition.',
 				output: '',
 			}[ this.menu ];
-		}
-
-		addButton( list, className, label ) {
-			const button = el( 'button', className, label );
-
-			button.type = 'button';
-			button.title = 'Add a ' + DesignView.KINDS[ list ].single;
-			button.addEventListener( 'click', () => this.add( list ) );
-			return button;
 		}
 
 		listEl( list ) {
@@ -364,26 +359,8 @@
 			return box;
 		}
 
-		// An empty list: styles offer the standard h1, h2 and body.
-		emptyNote( list ) {
-			const box = el( 'div', 'ds-tokens__empty' );
-
-			if ( list === 'styles' ) {
-				const start = el( 'button', 'ds-btn', 'Add h1, h2 and body' );
-
-				start.type = 'button';
-				start.title = 'The standard styles: headings in the heading font, body text in the body font.';
-				start.addEventListener( 'click', () => {
-					this.text.standardStyles();
-					this.selected = null;
-					this.changed();
-				} );
-				box.append( el( 'p', 'ds-props__help', 'No text styles yet.' ), start );
-			} else {
-				box.append( el( 'p', 'ds-props__help', 'None yet. Press + Add.' ) );
-			}
-
-			return box;
+		emptyNote() {
+			return el( 'p', 'ds-tokens__empty', 'None yet. Press + to add one.' );
 		}
 
 		showMenu( id, key = null ) {
@@ -439,14 +416,12 @@
 			const value = el( 'span', 'ds-tok__value' );
 			const used = this.usageOf( row );
 			const element = row.list === 'styles' && ds.TextFields.ELEMENTS.includes( this.slugOf( row ) ) ? this.slugOf( row ) : '';
-			const uses = el(
-				'span',
-				'ds-tok__uses' + ( used || element ? '' : ' is-none' ),
-				used ? used.count + ( used.count === 1 ? ' use' : ' uses' ) : element ? 'all <' + element + '>' : row.saved && this.saved ? 'unused' : 'new'
-			);
+			// How often it is used; nothing at all when it is not (no "unused"/"new" noise).
+			const uses = el( 'span', 'ds-tok__uses', used ? used.count + ( used.count === 1 ? ' use' : ' uses' ) : element ? 'all <' + element + '>' : '' );
 
 			this.paintLook( row, look, value );
-			uses.title = used ? 'Used in ' + used.files.join( ', ' ) : element ? 'The site\'s default for every <' + element + '>.' : row.saved && this.saved ? 'Nothing uses it yet.' : 'Not saved yet.';
+			uses.title = used ? 'Used in ' + used.files.join( ', ' ) : element ? 'The site\'s default for every <' + element + '>.' : '';
+			uses.hidden = ! used && ! element;
 			text.append( el( 'span', 'ds-tok__name', row.name || 'New ' + DesignView.KINDS[ row.list ].single ), el( 'code', 'ds-tok__code', this.codeOf( row ) || 'type a name' ) );
 			row.dom.head.replaceChildren( look, text, value, uses );
 		}
@@ -490,7 +465,7 @@
 				bar.style.width = Math.max( 3, Math.min( 26, row.max / ( row.section ? 8 : 3 ) ) ) + 'px';
 				look.append( bar );
 				value.textContent = S.range( row.min, row.max );
-			} else if ( row.list === 'layout' ) {
+			} else if ( row.list === 'layout' || row.list === 'corners' ) {
 				look.classList.add( 'is-shape', 'is-' + row.look );
 
 				if ( row.look === 'radius' ) {
@@ -538,6 +513,13 @@
 		}
 
 		add( list ) {
+			const group = DesignView.KINDS[ list ].group;
+
+			if ( group ) {
+				this.addStep( list, group, 1 );
+				return;
+			}
+
 			const row = { key: this.newKey(), list, name: '', slug: '', saved: false };
 
 			if ( list === 'colors' ) {
@@ -594,6 +576,50 @@
 			if ( refs.length ) {
 				this.setStatus( 'Not saved yet. Effects used ' + what + ': they use ' + ( this.rows.colors[ 0 ].name || 'the first color' ) + ' now.' );
 			}
+		}
+
+		// One more step at the big end (dir 1) or the small end (dir -1) of a scale.
+		addStep( list, group, dir ) {
+			const S = ds.DesignScale;
+			const range = this.scale[ group ].range;
+			const at = dir > 0 ? 1 : 0;
+			const next = range[ at ] + dir;
+
+			if ( next > S.HIGHEST || next < S.LOWEST ) {
+				this.setStatus( dir > 0 ? 'The biggest step is ' + S.NAMES[ S.HIGHEST ].toUpperCase() + '.' : 'The smallest step is ' + S.NAMES[ S.LOWEST ].toUpperCase() + '.', true );
+				return;
+			}
+
+			range[ at ] = next;
+			this.derive();
+			this.selected = list + ':' + this.rows[ list ].find( ( row ) => row.e === next ).token;
+			this.render();
+			this.changed();
+		}
+
+		// Takes the end step out of a scale (never m). Styles that used that size let go of it.
+		removeStep( row ) {
+			const group = DesignView.KINDS[ row.list ].group;
+			const range = this.scale[ group ].range;
+			const used = this.usageOf( row );
+
+			if ( used && ! window.confirm( row.name + ' is used ' + used.count + ( used.count === 1 ? ' time' : ' times' ) + ' in ' + used.files.join( ', ' ) + '.\n\nAfter Save those styles stop compiling until you change them. Remove it anyway?' ) ) {
+				return;
+			}
+
+			range[ row.e > 0 ? 1 : 0 ] = row.e > 0 ? row.e - 1 : row.e + 1;
+
+			if ( row.list === 'sizes' ) {
+				this.rows.styles.forEach( ( style ) => {
+					if ( style.size === row.slug ) {
+						style.size = '';
+					}
+				} );
+			}
+
+			this.selected = null;
+			this.render();
+			this.changed();
 		}
 
 		// Back to the standard values for some groups of the scale ('text', 'space'...).
@@ -674,6 +700,35 @@
 			}
 
 			box.append( el( 'p', 'ds-props__help ds-tokens__stylenote', ( row.help ? row.help + ' ' : '' ) + 'Made from the numbers in the middle: change those to change it.' ) );
+
+			const group = DesignView.KINDS[ row.list ].group;
+
+			if ( group && row.e !== undefined ) {
+				const range = this.scale[ group ].range;
+				const links = el( 'div', 'ds-tokens__links' );
+
+				if ( row.e === range[ 0 ] && range[ 0 ] > ds.DesignScale.LOWEST ) {
+					const smaller = el( 'button', 'ds-linkbtn', 'Add a smaller step (' + ds.DesignScale.NAMES[ range[ 0 ] - 1 ].toUpperCase() + ')' );
+
+					smaller.type = 'button';
+					smaller.addEventListener( 'click', () => this.addStep( row.list, group, -1 ) );
+					links.append( smaller );
+				}
+
+				if ( row.e !== 0 && ( row.e === range[ 0 ] || row.e === range[ 1 ] ) ) {
+					const remove = el( 'button', 'ds-linkbtn is-danger', 'Remove ' + DesignView.KINDS[ row.list ].single );
+
+					remove.type = 'button';
+					remove.title = 'Only the smallest and the biggest step can go, so the steps stay in order.';
+					remove.addEventListener( 'click', () => this.removeStep( row ) );
+					links.append( remove );
+				}
+
+				if ( links.children.length ) {
+					box.append( links );
+				}
+			}
+
 			return box;
 		}
 

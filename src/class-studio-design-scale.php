@@ -5,8 +5,9 @@
  * the standard value below, so every new site starts with a whole design system and only the
  * numbers change per site.
  *
- * Text and spacing steps (xs s m l xl 2xl): m = the base; each step up multiplies by the ratio,
- * each step down divides by it. Phone and desktop each have a base and a ratio; a step grows
+ * Text and spacing steps (standard xs s m l xl 2xl; a site can add 2xs or 3xl-5xl): m = the
+ * base; each step up multiplies by the ratio, each step down divides by it. Ratios are usually
+ * the named ones (minor third 1.2, perfect fourth 1.333, golden ratio 1.618...). Phone and desktop each have a base and a ratio; a step grows
  * smoothly between 390 and 1280 px wide (CSS clamp). Steps below m use the phone ratio at both
  * ends, so small text and small gaps do not shrink further on big screens.
  *
@@ -21,23 +22,24 @@ class Desk_Studio_Design_Scale {
 
 	const VIEW_MIN = 390;  // px: the phone value applies up to here
 	const VIEW_MAX = 1280; // px: the desktop value applies from here
-	const STEPS    = array(
-		'xs'  => -2,
-		's'   => -1,
-		'm'   => 0,
-		'l'   => 1,
-		'xl'  => 2,
-		'2xl' => 3,
+	// Step names by exponent (m = 0). A scale has a range of them: [lowest, highest].
+	const NAMES      = array(
+		-3 => '2xs',
+		-2 => 'xs',
+		-1 => 's',
+		0  => 'm',
+		1  => 'l',
+		2  => 'xl',
+		3  => '2xl',
+		4  => '3xl',
+		5  => '4xl',
+		6  => '5xl',
 	);
-	const SECTION  = array( 'm', 'l', 'xl' );
-	const SHADES   = array( 'ultra-light', 'light', 'semi-light', 'medium', 'semi-dark', 'dark', 'ultra-dark' );
-	const RADII    = array(
-		'xs' => -2,
-		's'  => -1,
-		'm'  => 0,
-		'l'  => 1,
-		'xl' => 2,
-	);
+	const LOWEST     = -3;
+	const HIGHEST    = 6;
+	const SECTION    = array( 'm', 'l', 'xl' );
+	const SHADES     = array( 'ultra-light', 'light', 'semi-light', 'medium', 'semi-dark', 'dark', 'ultra-dark' );
+	const STEP_SCALE = array( 'text', 'space', 'radius' );
 	const SHADOWS  = array(
 		's' => array( '0 1px 3px', 1 ),
 		'm' => array( '0 6px 16px', 1.25 ),
@@ -74,13 +76,15 @@ class Desk_Studio_Design_Scale {
 		return array(
 			'text'    => array(
 				'base'    => array( 16, 18 ),
-				'ratio'   => array( 1.2, 1.333 ),
+				'ratio'   => array( 1.2, 1.333 ), // minor third, perfect fourth
 				'leading' => array( 1.6, 1.15 ), // body, heading
+				'range'   => array( -2, 3 ),     // xs..2xl
 			),
 			'space'   => array(
 				'base'    => array( 16, 24 ),
-				'ratio'   => array( 1.3, 1.5 ),
+				'ratio'   => array( 1.25, 1.5 ), // major third, perfect fifth
 				'section' => array( 3, 4 ),
+				'range'   => array( -2, 3 ),
 			),
 			'shades'  => array( 95, 85, 65, 50, 35, 25, 10 ),
 			'layout'  => array(
@@ -91,6 +95,7 @@ class Desk_Studio_Design_Scale {
 			'radius'  => array(
 				'base'  => 8,
 				'ratio' => 1.5,
+				'range' => array( -2, 2 ), // xs..xl
 			),
 			'effects' => array(
 				'border'       => 1,
@@ -168,6 +173,22 @@ class Desk_Studio_Design_Scale {
 			}
 
 			$out[ $group ][ $key ] = $pair ? array_map( 'floatval', array_values( $values ) ) : (float) $values[0];
+		}
+
+		foreach ( self::STEP_SCALE as $group ) {
+			$range = is_array( $scale ) && isset( $scale[ $group ]['range'] ) ? $scale[ $group ]['range'] : $out[ $group ]['range'];
+
+			if ( ! is_array( $range ) || 2 !== count( $range ) ) {
+				return self::error( 'The ' . $group . ' steps are missing.' );
+			}
+
+			list( $low, $high ) = array_map( 'intval', array_values( $range ) );
+
+			if ( $low < self::LOWEST || $low > 0 || $high < 0 || $high > self::HIGHEST ) {
+				return self::error( 'The ' . $group . ' steps go from ' . self::NAMES[ self::LOWEST ] . ' to ' . self::NAMES[ self::HIGHEST ] . ' and always hold m.' );
+			}
+
+			$out[ $group ]['range'] = array( $low, $high );
 		}
 
 		if ( $out['layout']['wide'] < $out['layout']['content'] ) {
@@ -253,11 +274,22 @@ class Desk_Studio_Design_Scale {
 		return 'clamp(' . self::num( $min ) . 'rem, ' . self::num( $base ) . 'rem + ' . self::num( $slope * 100 ) . 'vw, ' . self::num( $max ) . 'rem)';
 	}
 
-	/** { slug: [phone px, desktop px] } for xs..2xl. Phone is never above desktop. */
-	public static function steps( $base, $ratio ) {
+	/** { exponent: name } of a range [lowest, highest]. */
+	public static function names( $range ) {
 		$out = array();
 
-		foreach ( self::STEPS as $slug => $e ) {
+		for ( $e = (int) $range[0]; $e <= (int) $range[1]; $e++ ) {
+			$out[ $e ] = self::NAMES[ $e ];
+		}
+
+		return $out;
+	}
+
+	/** { slug: [phone px, desktop px] } for the range. Phone is never above desktop. */
+	public static function steps( $base, $ratio, $range ) {
+		$out = array();
+
+		foreach ( self::names( $range ) as $e => $slug ) {
 			$phone        = $base[0] * pow( $ratio[0], $e );
 			$desktop      = $base[1] * pow( $e < 0 ? $ratio[0] : $ratio[1], $e );
 			$out[ $slug ] = array( round( min( $phone, $desktop ), 2 ), round( $desktop, 2 ) );
@@ -270,7 +302,7 @@ class Desk_Studio_Design_Scale {
 	public static function text_sizes( $scale ) {
 		$out = array();
 
-		foreach ( self::steps( $scale['text']['base'], $scale['text']['ratio'] ) as $slug => $px ) {
+		foreach ( self::steps( $scale['text']['base'], $scale['text']['ratio'], $scale['text']['range'] ) as $slug => $px ) {
 			$out[] = array(
 				'slug' => $slug,
 				'name' => strtoupper( $slug ),
@@ -285,7 +317,7 @@ class Desk_Studio_Design_Scale {
 
 	/** Spacing: [{token, name, min, max, css}]: space-xs..2xl, then section-space-m/l/xl. */
 	public static function space( $scale ) {
-		$steps = self::steps( $scale['space']['base'], $scale['space']['ratio'] );
+		$steps = self::steps( $scale['space']['base'], $scale['space']['ratio'], $scale['space']['range'] );
 		$sec   = $scale['space']['section'];
 		$out   = array();
 
@@ -301,6 +333,10 @@ class Desk_Studio_Design_Scale {
 		}
 
 		foreach ( self::SECTION as $slug ) {
+			if ( ! isset( $steps[ $slug ] ) ) {
+				continue;
+			}
+
 			$min   = round( $steps[ $slug ][0] * $sec[0], 2 );
 			$max   = round( max( $min, $steps[ $slug ][1] * $sec[1] ), 2 );
 			$out[] = array(
@@ -320,7 +356,7 @@ class Desk_Studio_Design_Scale {
 	public static function radii( $scale ) {
 		$out = array();
 
-		foreach ( self::RADII as $slug => $e ) {
+		foreach ( self::names( $scale['radius']['range'] ) as $e => $slug ) {
 			$out[ $slug ] = round( $scale['radius']['base'] * pow( $scale['radius']['ratio'], $e ), 1 );
 		}
 
@@ -379,6 +415,62 @@ class Desk_Studio_Design_Scale {
 		return $out;
 	}
 
+	/** WCAG contrast ratio of two hex colors (1 to 21). */
+	public static function contrast( $a, $b ) {
+		$lum = function ( $hex ) {
+			list( $r, $g, $b ) = array_map(
+				function ( $v ) {
+					$c = $v / 255;
+					return $c <= 0.03928 ? $c / 12.92 : pow( ( $c + 0.055 ) / 1.055, 2.4 );
+				},
+				self::rgb( $hex )
+			);
+
+			return 0.2126 * $r + 0.7152 * $g + 0.0722 * $b;
+		};
+		$la  = $lum( $a );
+		$lb  = $lum( $b );
+
+		return ( max( $la, $lb ) + 0.05 ) / ( min( $la, $lb ) + 0.05 );
+	}
+
+	/**
+	 * Comment lines: which colors can be text on which (WCAG), best first. Fails are left out,
+	 * so Claude only picks readable pairs. White is listed when the palette has no white.
+	 */
+	public static function contrast_lines( $colors ) {
+		$list = array();
+
+		foreach ( $colors as $c ) {
+			$list[ '$color-' . $c['slug'] ] = $c['color'];
+		}
+
+		if ( ! array_intersect( array_map( 'strtolower', $list ), array( '#fff', '#ffffff' ) ) ) {
+			$list['white (#fff)'] = '#ffffff';
+		}
+
+		$pairs = array();
+		$names = array_keys( $list );
+
+		// Contrast is the same both ways: one line per pair, either color as the text.
+		foreach ( $names as $i => $one ) {
+			foreach ( array_slice( $names, $i + 1 ) as $two ) {
+				$ratio = self::contrast( $list[ $one ], $list[ $two ] );
+
+				if ( $ratio >= 3 ) {
+					// Rounded down, so 4.47 never reads as 4.5.
+					$pairs[] = array( $ratio, '//   ' . $one . ' + ' . $two . ': ' . ( $ratio >= 7 ? 'AAA' : ( $ratio >= 4.5 ? 'AA' : 'large text only' ) ) . ' (' . number_format( floor( $ratio * 10 ) / 10, 1 ) . ')' );
+				}
+			}
+		}
+
+		usort( $pairs, fn( $a, $b ) => $b[0] <=> $a[0] );
+
+		$lines = array( '// Readable pairs: text in one color on a background of the other (WCAG contrast). AA and AAA: any text;', '// large text only: 24 px and up, or bold 19 px and up. A pair not listed is too faint for text.' );
+
+		return $pairs ? array_merge( $lines, array_column( $pairs, 1 ) ) : array_merge( $lines, array( '//   none: add a dark or a light color.' ) );
+	}
+
 	// ---- What Save writes ----
 
 	/** theme.json spacingSizes (the block editor's spacing steps). */
@@ -422,7 +514,8 @@ class Desk_Studio_Design_Scale {
 		$add( 'leading-body', self::num( $scale['text']['leading'][0], 3 ) );
 		$add( 'leading-heading', self::num( $scale['text']['leading'][1], 3 ) );
 
-		$head( 'Spacing: gaps, padding, margins (xs-2xl; m = the base). section-space-*: above and below a section.' );
+		$names = self::names( $scale['space']['range'] );
+		$head( 'Spacing: gaps, padding, margins (' . reset( $names ) . '-' . end( $names ) . '; m = the base). section-space-*: above and below a section.' );
 
 		foreach ( self::space( $scale ) as $row ) {
 			$add( $row['token'], self::scss_value( $row['css'] ), self::num( $row['min'], 1 ) . ' -> ' . self::num( $row['max'], 1 ) . ' px' );

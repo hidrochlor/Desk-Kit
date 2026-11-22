@@ -24,14 +24,6 @@
 	class TextFields {
 		static ELEMENTS = [ 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'body' ];
 
-		// The standard styles (the server has the same list): [slug, name, font role, size, weight,
-		// line height, letter spacing].
-		static STANDARD = [
-			[ 'h1', 'Heading 1', 'heading', '2xl', '700', 'heading', '-0.02' ],
-			[ 'h2', 'Heading 2', 'heading', 'xl', '700', 'heading', '-0.01' ],
-			[ 'body', 'Body', 'body', 'm', '400', 'body', '' ],
-		];
-
 		static LINE_HEIGHTS = [ '1', '1.1', '1.15', '1.2', '1.25', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '2' ];
 
 		static sizeLabel( size ) {
@@ -144,19 +136,6 @@
 			);
 
 			return box;
-		}
-
-		// h1, h2 and body (those not there yet), with this site's fonts.
-		standardStyles() {
-			const view = this.view;
-			const fonts = view.rows.fonts.map( ( row ) => view.slugOf( row ) );
-			const pickFont = ( role ) => ( fonts.includes( role ) ? role : fonts[ 0 ] || '' );
-
-			TextFields.STANDARD.forEach( ( [ slug, name, font, size, weight, lineHeight, letterSpacing ] ) => {
-				if ( ! view.rows.styles.some( ( row ) => view.slugOf( row ) === slug ) ) {
-					view.rows.styles.push( { key: view.newKey(), list: 'styles', slug, saved: false, fixed: true, name, font: pickFont( font ), size, weight, lineHeight, letterSpacing, uppercase: false } );
-				}
-			} );
 		}
 
 		// ---- Sizes typed straight into the SCSS ----

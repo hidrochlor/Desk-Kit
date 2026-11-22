@@ -16,21 +16,15 @@
 	}
 
 	// The Design view's middle: the design system drawn from its tokens, not the site.
-	// Each menu has its knobs (the few numbers the tokens are made from) and the tokens at real
-	// size: color shades and contrast, font weights, the text ladder and styles at a screen width
-	// you pick, spacing bars, page widths and corners, shadows, border, overlay, speed; Output
-	// shows the generated SCSS. Clicking a token opens it in the list on the right.
+	// Each menu has its knobs (the few numbers the tokens are made from) and the tokens drawn:
+	// color shades and contrast, font weights, the text sizes and styles, spacing bars, page widths
+	// and corners, shadows, border, overlay, speed; Output shows the generated SCSS. Sizes are
+	// fluid, so each shows its phone and desktop value (drawn at desktop size): no screen picker.
+	// Clicking a token opens it in the list on the right.
 	//
 	// render() builds the menu; refresh() redraws only the "live" parts (never the knobs, so a
 	// number being typed keeps its focus) and brings the knobs' values up to date.
 	class DesignBoard {
-		static WIDTHS = [
-			[ 390, 'Phone' ],
-			[ 768, 'Tablet' ],
-			[ 1024, 'Laptop' ],
-			[ 1280, 'Desktop' ],
-		];
-
 		static PHONE_DESKTOP = [
 			[ '▯', 'Phone' ],
 			[ '▭', 'Desktop' ],
@@ -42,16 +36,9 @@
 		constructor( root, view ) {
 			this.root = root;
 			this.view = view;
-			this.width = 1280;
 			this.live = [];
 			this.syncs = [];
 			this.drawn = null;
-
-			try {
-				this.width = Number( window.localStorage.getItem( 'deskStudioBoardWidth' ) ) || 1280;
-			} catch ( error ) {
-				// Private window: start at desktop.
-			}
 		}
 
 		render() {
@@ -114,94 +101,167 @@
 			return head;
 		}
 
+		// "phone 16 · desktop 18 px", or "16 px" when fixed.
+		static both( row ) {
+			const n = ( v ) => ds.DesignScale.num( v, 1 );
+			return Number( row.min ) === Number( row.max ) ? n( row.max ) + ' px' : 'phone ' + n( row.min ) + ' · desktop ' + n( row.max ) + ' px';
+		}
+
 		// ---- Knobs: the numbers the tokens are made from ----
 
 		get( path ) {
 			return path.split( '.' ).reduce( ( obj, key ) => obj[ key ], this.view.scale );
 		}
 
-		// A number (or a phone/desktop pair) of the scale, typed in place. Out of range = marked,
-		// not used.
-		knob( label, path, { pair = false, index = null, unit = '', min = 0, max = 100, marks = DesignBoard.PHONE_DESKTOP, help = '' } = {} ) {
+		// Writes one number of the scale (slot = index in a pair, null for a single value).
+		put( path, slot, value ) {
+			if ( slot === null ) {
+				const keys = path.split( '.' );
+				const last = keys.pop();
+
+				keys.reduce( ( obj, key ) => obj[ key ], this.view.scale )[ last ] = value;
+			} else {
+				this.get( path )[ slot ] = value;
+			}
+
+			this.view.changed();
+		}
+
+		read( path, slot ) {
+			const value = this.get( path );
+			return slot === null ? value : value[ slot ];
+		}
+
+		// A small box: label, then its value field(s). The explanation is its tooltip.
+		knobBox( label, help ) {
 			const box = el( 'div', 'ds-knob' );
-			const fields = el( 'div', 'ds-knob__fields' );
-			const slots = pair ? [ 0, 1 ] : [ index ];
 
 			box.append( el( 'span', 'ds-knob__label', label ) );
 
-			slots.forEach( ( slot, i ) => {
-				const field = el( 'label', 'ds-knob__field' );
-				const input = el( 'input' );
-				const read = () => {
-					const value = this.get( path );
-					return slot === null ? value : value[ slot ];
-				};
-
-				input.type = 'text';
-				input.inputMode = 'decimal';
-				input.spellcheck = false;
-				input.value = String( read() );
-				input.title = ( pair ? marks[ i ][ 1 ] + ': ' : '' ) + min + ' to ' + max + ( unit ? ' ' + unit : '' );
-				input.addEventListener( 'input', () => {
-					const raw = input.value.trim().replace( ',', '.' );
-					const value = Number( raw );
-					const ok = raw !== '' && Number.isFinite( value ) && value >= min && value <= max;
-
-					field.classList.toggle( 'is-bad', ! ok );
-
-					if ( ! ok ) {
-						return;
-					}
-
-					if ( slot === null ) {
-						const keys = path.split( '.' );
-						const last = keys.pop();
-
-						keys.reduce( ( obj, key ) => obj[ key ], this.view.scale )[ last ] = value;
-					} else {
-						this.get( path )[ slot ] = value;
-					}
-
-					this.view.changed();
-				} );
-				input.addEventListener( 'blur', () => {
-					input.value = String( read() );
-					field.classList.remove( 'is-bad' );
-				} );
-				this.syncs.push( () => {
-					if ( document.activeElement !== input ) {
-						input.value = String( read() );
-					}
-				} );
-
-				if ( pair ) {
-					const mark = el( 'span', 'ds-knob__mark', marks[ i ][ 0 ] );
-
-					mark.title = marks[ i ][ 1 ];
-					field.append( mark );
-				}
-
-				field.append( input );
-
-				if ( unit ) {
-					field.append( el( 'span', 'ds-knob__unit', unit ) );
-				}
-
-				fields.append( field );
-			} );
-
-			box.append( fields );
-
 			if ( help ) {
-				box.append( el( 'p', 'ds-knob__help', help ) );
+				box.title = help;
 			}
 
 			return box;
 		}
 
+		// A typed number. Out of range = marked red, not used; leaving the field shows the value
+		// in use again.
+		numberField( path, slot, { unit = '', min = 0, max = 100, mark = null } = {} ) {
+			const field = el( 'label', 'ds-knob__field' );
+			const input = el( 'input' );
+
+			input.type = 'text';
+			input.inputMode = 'decimal';
+			input.spellcheck = false;
+			input.value = String( this.read( path, slot ) );
+			input.title = ( mark ? mark[ 1 ] + ': ' : '' ) + min + ' to ' + max + ( unit ? ' ' + unit : '' );
+			input.addEventListener( 'input', () => {
+				const raw = input.value.trim().replace( ',', '.' );
+				const value = Number( raw );
+				const ok = raw !== '' && Number.isFinite( value ) && value >= min && value <= max;
+
+				field.classList.toggle( 'is-bad', ! ok );
+
+				if ( ok ) {
+					this.put( path, slot, value );
+				}
+			} );
+			input.addEventListener( 'blur', () => {
+				input.value = String( this.read( path, slot ) );
+				field.classList.remove( 'is-bad' );
+			} );
+			this.syncs.push( () => {
+				if ( document.activeElement !== input ) {
+					input.value = String( this.read( path, slot ) );
+				}
+			} );
+
+			if ( mark ) {
+				const markEl = el( 'span', 'ds-knob__mark', mark[ 0 ] );
+
+				markEl.title = mark[ 1 ];
+				field.append( markEl );
+			}
+
+			field.append( input );
+
+			if ( unit ) {
+				field.append( el( 'span', 'ds-knob__unit', unit ) );
+			}
+
+			return { field, input };
+		}
+
+		// A number, or a phone/desktop pair, of the scale.
+		knob( label, path, { pair = false, index = null, unit = '', min = 0, max = 100, marks = DesignBoard.PHONE_DESKTOP, help = '' } = {} ) {
+			const box = this.knobBox( label, help );
+			const fields = el( 'div', 'ds-knob__fields' );
+
+			( pair ? [ 0, 1 ] : [ index ] ).forEach( ( slot, i ) => fields.append( this.numberField( path, slot, { unit, min, max, mark: pair ? marks[ i ] : null } ).field ) );
+			box.append( fields );
+			return box;
+		}
+
+		// A ratio: one of the named ones (minor third, perfect fourth, golden ratio...) or Custom,
+		// which shows a number field. pair = phone and desktop.
+		ratioKnob( label, path, { pair = false, min = 1, max = 2, help = '' } = {} ) {
+			const S = ds.DesignScale;
+			const box = this.knobBox( label, help );
+			const fields = el( 'div', 'ds-knob__fields is-ratios' );
+
+			( pair ? [ 0, 1 ] : [ null ] ).forEach( ( slot, i ) => {
+				const line = el( 'div', 'ds-knob__ratio' );
+				const number = this.numberField( path, slot, { min, max } );
+				const options = S.RATIOS.filter( ( [ r ] ) => r >= min && r <= max ).map( ( [ r, name ] ) => ( { value: String( r ), label: name + ' · ' + r } ) );
+				let custom = ! S.ratioName( this.read( path, slot ) );
+				const valueOf = () => ( custom ? 'custom' : String( S.RATIOS.find( ( [ r ] ) => Math.abs( r - this.read( path, slot ) ) < 0.0005 )[ 0 ] ) );
+				const dd = new ds.Dropdown( {
+					className: 'ds-knob__dd',
+					options: options.concat( { value: 'custom', label: 'Custom…' } ),
+					value: valueOf(),
+					onChange: ( value ) => {
+						custom = value === 'custom';
+						number.field.hidden = ! custom;
+
+						if ( custom ) {
+							number.input.focus();
+							number.input.select();
+						} else {
+							this.put( path, slot, Number( value ) );
+						}
+					},
+				} );
+
+				number.field.hidden = ! custom;
+				number.field.classList.add( 'is-custom' );
+				this.syncs.push( () => {
+					// A reset or a value typed elsewhere: follow it unless Custom is being typed.
+					if ( document.activeElement !== number.input ) {
+						custom = ! S.ratioName( this.read( path, slot ) );
+						dd.set( valueOf() );
+						number.field.hidden = ! custom;
+					}
+				} );
+
+				if ( pair ) {
+					const mark = el( 'span', 'ds-knob__mark', DesignBoard.PHONE_DESKTOP[ i ][ 0 ] );
+
+					mark.title = DesignBoard.PHONE_DESKTOP[ i ][ 1 ];
+					line.append( mark );
+				}
+
+				line.append( dd.el, number.field );
+				fields.append( line );
+			} );
+
+			box.append( fields );
+			return box;
+		}
+
 		// A color of the palette for an effect (shadow, border, overlay).
 		colorKnob( label, key, withShades, help = '' ) {
-			const box = el( 'div', 'ds-knob' );
+			const box = this.knobBox( label, help );
 			const dd = new ds.Dropdown( {
 				className: 'ds-knob__dd',
 				options: this.view.colorOptions( withShades ),
@@ -212,76 +272,21 @@
 				},
 			} );
 
-			box.append( el( 'span', 'ds-knob__label', label ), dd.el );
-
-			if ( help ) {
-				box.append( el( 'p', 'ds-knob__help', help ) );
-			}
-
+			this.syncs.push( () => dd.set( this.view.scale.effects[ key ] ) );
+			box.append( dd.el );
 			return box;
 		}
 
-		// Knobs side by side, with "Standard values" to go back.
+		// Knobs side by side, with "Reset to defaults".
 		knobs( items, groups ) {
 			const box = el( 'div', 'ds-knobs' );
-			const reset = el( 'button', 'ds-linkbtn ds-knobs__reset', 'Standard values' );
+			const reset = el( 'button', 'ds-linkbtn ds-knobs__reset', 'Reset to defaults' );
 
 			reset.type = 'button';
-			reset.title = 'Put these numbers back to the standard ones (not saved until you Save).';
+			reset.title = 'Put these numbers back to Studio\'s starting values (not saved until you Save).';
 			reset.addEventListener( 'click', () => this.view.resetScale( groups ) );
 			box.append( ...items, reset );
 			return box;
-		}
-
-		// ---- Screen width (text and spacing grow with it) ----
-
-		widthBar() {
-			const bar = el( 'div', 'ds-board__widthbar' );
-			const presets = el( 'div', 'ds-seg' );
-			const slider = el( 'input', 'ds-board__slider' );
-
-			this.readout = el( 'span', 'ds-board__readout', this.width + ' px wide' );
-			this.presets = DesignBoard.WIDTHS.map( ( [ width, label ] ) => {
-				const button = el( 'button', 'ds-board__preset' + ( this.width === width ? ' is-active' : '' ), label );
-
-				button.type = 'button';
-				button.title = width + ' px';
-				button.addEventListener( 'click', () => {
-					slider.value = width;
-					this.setWidth( width );
-				} );
-				presets.append( button );
-				return button;
-			} );
-
-			slider.type = 'range';
-			slider.min = 320;
-			slider.max = 1440;
-			slider.step = 10;
-			slider.value = this.width;
-			slider.title = 'Screen width: drag to see the sizes grow and shrink';
-			slider.addEventListener( 'input', () => this.setWidth( Number( slider.value ) ) );
-
-			bar.append( presets, slider, this.readout );
-			return bar;
-		}
-
-		setWidth( width ) {
-			this.width = width;
-
-			try {
-				window.localStorage.setItem( 'deskStudioBoardWidth', String( width ) );
-			} catch ( error ) {
-				// Not kept: fine.
-			}
-
-			this.readout.textContent = width + ' px wide';
-			this.presets.forEach( ( button, i ) => button.classList.toggle( 'is-active', DesignBoard.WIDTHS[ i ][ 0 ] === width ) );
-			this.refresh();
-		}
-
-		at( row ) {
-			return ds.DesignScale.at( row.min, row.max, this.width );
 		}
 
 		// ---- Colors ----
@@ -289,23 +294,19 @@
 		colors() {
 			const view = this.view;
 			const cards = el( 'div', 'ds-ccards' );
-			const add = el( 'button', 'ds-ccards__add', '+ Add color' );
 			const S = ds.DesignScale;
 
 			view.rows.colors.forEach( ( row ) => cards.append( this.colorCard( row ) ) );
-			add.type = 'button';
-			add.addEventListener( 'click', () => view.add( 'colors' ) );
-			cards.append( add );
 
 			return [
-				this.section( 'Colors', 'Each color makes seven shades of the same hue, from ultra light to ultra dark. Click a shade to copy its name.' ),
+				this.section( 'Colors', 'Each color makes seven shades of the same hue, from ultra light to ultra dark. Click a shade to copy its name. Add a color with + on the right.' ),
 				cards,
 				this.section( 'Shade ladder', 'How light each shade is (0 = black, 100 = white), the same for every color.' ),
 				this.knobs(
 					S.SHADES.map( ( shade, i ) => this.knob( S.SHADE_SHORT[ i ], 'shades', { index: i, unit: '%', min: 0, max: 100, help: shade.replace( '-', ' ' ) } ) ),
 					[ 'shades' ]
 				),
-				this.section( 'Contrast', 'Text color (rows) on background color (columns). AAA 7 and up, AA 4.5 and up: fine for body text. Large 3 and up: only big or bold text. A cross: hard to read.' ),
+				this.section( 'Contrast', 'Text color (rows) on background (columns): AAA and AA = any text, Large = big or bold text only, ✕ = too faint. The readable pairs are also written into the Output, so Claude picks only those.' ),
 				this.liveEl( 'ds-board__gridwrap', () => [ this.contrastGrid() ] ),
 			];
 		}
@@ -358,7 +359,12 @@
 					const title = this.item( row, 'ds-ccard__name' );
 					const used = view.usageOf( row );
 
-					title.append( el( 'span', 'ds-board__name', row.name || 'New color' ), el( 'code', 'ds-board__code', view.codeOf( row ) || '—' ), el( 'span', 'ds-board__meta', used ? used.count + ( used.count === 1 ? ' use' : ' uses' ) : 'unused' ) );
+					title.append( el( 'span', 'ds-board__name', row.name || 'New color' ), el( 'code', 'ds-board__code', view.codeOf( row ) || '—' ) );
+
+					if ( used ) {
+						title.append( el( 'span', 'ds-board__meta', used.count + ( used.count === 1 ? ' use' : ' uses' ) ) );
+					}
+
 					return [ title ];
 				} ),
 				base
@@ -403,8 +409,8 @@
 				colors.push( { name: 'White', color: '#ffffff' } );
 			}
 
-			grid.style.gridTemplateColumns = '110px repeat(' + colors.length + ', minmax( 86px, 1fr ))';
-			grid.append( el( 'span', 'ds-board__corner', 'text ↓  on →' ) );
+			grid.style.gridTemplateColumns = '80px repeat(' + colors.length + ', 74px)';
+			grid.append( el( 'span', 'ds-board__corner', 'text ↓ on →' ) );
 			colors.forEach( ( bg ) => grid.append( el( 'span', 'ds-board__colhead', bg.name ) ) );
 
 			colors.forEach( ( fg ) => {
@@ -477,14 +483,13 @@
 
 		text() {
 			const view = this.view;
-			const S = ds.DesignScale;
 
 			return [
-				this.section( 'Text', 'Six sizes, XS to 2XL, made from a base size and a ratio. M is body text; each step up multiplies by the ratio. Change a site\'s whole type by changing these numbers.' ),
+				this.section( 'Text', 'Sizes from a base size and a ratio: M is body text, each step up multiplies by the ratio. Sizes grow smoothly from phone to desktop; samples are drawn at the desktop size.' ),
 				this.knobs(
 					[
-						this.knob( 'Base size', 'text.base', { pair: true, unit: 'px', min: 8, max: 40, help: 'Step M: body text.' } ),
-						this.knob( 'Ratio', 'text.ratio', { pair: true, min: 1, max: 2, help: '1.2 calm · 1.25 · 1.333 bold. Phone usually smaller.' } ),
+						this.knob( 'Base size', 'text.base', { pair: true, unit: 'px', min: 8, max: 40, help: 'Step M: body text, on phone and on desktop.' } ),
+						this.ratioKnob( 'Ratio', 'text.ratio', { pair: true, min: 1, max: 2, help: 'How much bigger each step is. Usually smaller on phone (minor third) than on desktop (perfect fourth).' } ),
 						this.knob( 'Line height', 'text.leading', {
 							pair: true,
 							min: 0.8,
@@ -493,12 +498,11 @@
 								[ 'B', 'Body text' ],
 								[ 'H', 'Headings' ],
 							],
-							help: 'Body text, headings ($leading-body, $leading-heading).',
+							help: 'Body text and headings ($leading-body, $leading-heading).',
 						} ),
 					],
 					[ 'text' ]
 				),
-				this.widthBar(),
 				this.liveEl( 'ds-board__textbody', () => {
 					const bodyFont = view.rows.fonts.find( ( row ) => view.slugOf( row ) === 'body' ) || view.rows.fonts[ 0 ];
 					const ladder = el( 'div', 'ds-board__ladder' );
@@ -506,12 +510,11 @@
 
 					view.rows.sizes.forEach( ( row ) => {
 						const step = this.item( row, 'ds-board__step' );
-						const px = this.at( row );
 						const meta = el( 'span', 'ds-board__stepmeta' );
 						const sample = el( 'span', 'ds-board__stepsample', DesignBoard.SAMPLE );
 
-						meta.append( el( 'span', 'ds-board__name', row.name ), el( 'code', 'ds-board__code', view.codeOf( row ) ), el( 'span', 'ds-board__px', px + ' px' ), el( 'span', 'ds-board__meta', S.range( row.min, row.max ) ) );
-						sample.style.fontSize = px + 'px';
+						meta.append( el( 'span', 'ds-board__name', row.name ), el( 'code', 'ds-board__code', view.codeOf( row ) ), el( 'span', 'ds-board__meta ds-board__both', DesignBoard.both( row ) ) );
+						sample.style.fontSize = row.max + 'px';
 						sample.style.fontFamily = bodyFont ? ds.FontFields.stackOf( bodyFont ) : '';
 						step.append( meta, sample );
 						ladder.append( step );
@@ -527,7 +530,7 @@
 						const spec = [
 							row.name || 'New style',
 							row.font ? view.fontName( row.font ) : '',
-							size ? size.name + ' ' + this.at( size ) + 'px' : '',
+							size ? size.name + ' (' + DesignBoard.both( size ) + ')' : '',
 							row.weight,
 							line ? 'line ' + line : '',
 							row.letterSpacing ? row.letterSpacing + 'em' : '',
@@ -537,7 +540,7 @@
 						Object.assign( sample.style, css );
 
 						if ( size ) {
-							sample.style.fontSize = this.at( size ) + 'px';
+							sample.style.fontSize = size.max + 'px';
 						}
 
 						card.append( el( 'span', 'ds-board__spec', spec.join( ' · ' ) ), sample, el( 'code', 'ds-board__code', view.codeOf( row ) || '' ) );
@@ -545,10 +548,10 @@
 					} );
 
 					if ( ! view.rows.styles.length ) {
-						styles.append( el( 'p', 'ds-board__empty', 'No text styles yet: add h1, h2 and body on the right.' ) );
+						styles.append( el( 'p', 'ds-board__empty', 'No text styles yet: add one with + on the right.' ) );
 					}
 
-					return [ this.section( 'Sizes' ), ladder, this.section( 'Styles', 'h1, h2 and body are the site\'s defaults for those tags. Add more on the right (a lead paragraph, a label…).' ), styles ];
+					return [ this.section( 'Sizes' ), ladder, this.section( 'Styles', 'h1, h2 and body are the site\'s defaults for those tags. Add more with + on the right (a lead paragraph, a label…).' ), styles ];
 				} ),
 			];
 		}
@@ -560,25 +563,29 @@
 			const bars = ( rows ) =>
 				rows.map( ( row ) => {
 					const line = this.item( row, 'ds-sbar' );
-					const px = this.at( row );
-					const bar = el( 'span', 'ds-sbar__bar' + ( row.section ? ' is-section' : '' ) );
+					const pair = el( 'span', 'ds-sbar__pair' );
+					const phone = el( 'span', 'ds-sbar__bar is-phone' + ( row.section ? ' is-section' : '' ) );
+					const desktop = el( 'span', 'ds-sbar__bar' + ( row.section ? ' is-section' : '' ) );
 
-					bar.style.width = px + 'px';
-					line.append( el( 'span', 'ds-board__name ds-sbar__name', row.name ), bar, el( 'span', 'ds-board__px', px + ' px' ), el( 'code', 'ds-board__code', view.codeOf( row ) ), el( 'span', 'ds-board__meta', ds.DesignScale.range( row.min, row.max ) ) );
+					phone.style.width = row.min + 'px';
+					phone.title = 'Phone ' + row.min + ' px';
+					desktop.style.width = row.max + 'px';
+					desktop.title = 'Desktop ' + row.max + ' px';
+					pair.append( phone, desktop );
+					line.append( el( 'span', 'ds-board__name ds-sbar__name', row.name ), pair, el( 'span', 'ds-board__meta ds-board__both', DesignBoard.both( row ) ), el( 'code', 'ds-board__code', view.codeOf( row ) ) );
 					return line;
 				} );
 
 			return [
-				this.section( 'Spacing', 'Every gap, padding and margin as six steps. Bars are real size at the screen width below.' ),
+				this.section( 'Spacing', 'Every gap, padding and margin as steps. Bars are real size: the thin one on phone, the thick one on desktop.' ),
 				this.knobs(
 					[
 						this.knob( 'Base size', 'space.base', { pair: true, unit: 'px', min: 2, max: 64, help: 'Step M: the usual gap.' } ),
-						this.knob( 'Ratio', 'space.ratio', { pair: true, min: 1, max: 2.5, help: 'Each step up multiplies by it.' } ),
-						this.knob( 'Section ×', 'space.section', { pair: true, min: 1, max: 10, help: 'Section space = M, L, XL times this.' } ),
+						this.ratioKnob( 'Ratio', 'space.ratio', { pair: true, min: 1, max: 2.5, help: 'How much bigger each step is.' } ),
+						this.knob( 'Section ×', 'space.section', { pair: true, min: 1, max: 10, help: 'Section space = steps M, L and XL times this.' } ),
 					],
 					[ 'space' ]
 				),
-				this.widthBar(),
 				this.liveEl( 'ds-sbars', () => [
 					this.section( 'Steps' ),
 					...bars( view.rows.space.filter( ( row ) => ! row.section ) ),
@@ -611,35 +618,30 @@
 					right.style.width = Math.max( 1, share ) + '%';
 					wide.append( el( 'span', 'ds-wd__label', 'wide ' + S.num( sc.layout.wide ) + ' px' ) );
 					content.append( el( 'span', 'ds-wd__label', 'content ' + S.num( sc.layout.content ) + ' px' ) );
-					left.title = 'Side padding ' + S.range( gutter.min, gutter.max );
+					left.title = 'Side padding: ' + DesignBoard.both( gutter );
 					right.title = left.title;
 					wide.append( left, content, right );
-					return [ wide, el( 'p', 'ds-board__note', 'Purple edges: side padding, ' + S.range( gutter.min, gutter.max ) + '.' ) ];
+					return [ wide, el( 'p', 'ds-board__note', 'Purple edges: side padding, ' + DesignBoard.both( gutter ) + '.' ) ];
 				} ),
 				this.knobs(
 					[
 						this.knob( 'Content width', 'layout.content', { unit: 'px', min: 320, max: 3000, help: 'Text and cards.' } ),
 						this.knob( 'Wide width', 'layout.wide', { unit: 'px', min: 320, max: 4000, help: 'Big images, galleries.' } ),
-						this.knob( 'Side padding', 'layout.gutter', { pair: true, unit: 'px', min: 0, max: 200, help: 'At the screen edges.' } ),
+						this.knob( 'Side padding', 'layout.gutter', { pair: true, unit: 'px', min: 0, max: 200, help: 'At the screen edges, on phone and on desktop.' } ),
 					],
 					[ 'layout' ]
 				),
-				this.section( 'Corners', 'Five corner sizes from a base and a ratio, plus full for pills and circles.' ),
-				this.knobs(
-					[ this.knob( 'Base', 'radius.base', { unit: 'px', min: 0, max: 64, help: 'Corner M.' } ), this.knob( 'Ratio', 'radius.ratio', { min: 1, max: 3, help: 'Each step up multiplies by it.' } ) ],
-					[ 'radius' ]
-				),
+				this.section( 'Corners', 'Corner sizes from a base and a ratio, plus full for pills and circles.' ),
+				this.knobs( [ this.knob( 'Base', 'radius.base', { unit: 'px', min: 0, max: 64, help: 'Corner M.' } ), this.ratioKnob( 'Ratio', 'radius.ratio', { min: 1, max: 3, help: 'How much bigger each step is.' } ) ], [ 'radius' ] ),
 				this.liveEl( 'ds-radii', () =>
-					view.rows.layout
-						.filter( ( row ) => row.look === 'radius' )
-						.map( ( row ) => {
-							const card = this.item( row, 'ds-radii__item' );
-							const shape = el( 'span', 'ds-radii__shape' );
+					view.rows.corners.map( ( row ) => {
+						const card = this.item( row, 'ds-radii__item' );
+						const shape = el( 'span', 'ds-radii__shape' );
 
-							shape.style.borderRadius = row.css;
-							card.append( shape, el( 'span', 'ds-board__name', row.name.replace( 'Corner ', '' ) ), el( 'span', 'ds-board__meta', row.token === 'radius-full' ? 'full' : S.num( row.px, 1 ) + ' px' ) );
-							return card;
-						} )
+						shape.style.borderRadius = row.css;
+						card.append( shape, el( 'span', 'ds-board__name', row.name.replace( 'Corner ', '' ) ), el( 'span', 'ds-board__meta', row.token === 'radius-full' ? 'full' : S.num( row.px, 1 ) + ' px' ) );
+						return card;
+					} )
 				),
 			];
 		}

@@ -12,26 +12,26 @@
 	class DesignScale {
 		static VIEW_MIN = 390;
 		static VIEW_MAX = 1280;
-		static STEPS = [
-			[ 'xs', -2 ],
-			[ 's', -1 ],
-			[ 'm', 0 ],
-			[ 'l', 1 ],
-			[ 'xl', 2 ],
-			[ '2xl', 3 ],
+		// Step names by exponent (m = 0); a scale holds a range of them, [lowest, highest].
+		static NAMES = { '-3': '2xs', '-2': 'xs', '-1': 's', 0: 'm', 1: 'l', 2: 'xl', 3: '2xl', 4: '3xl', 5: '4xl', 6: '5xl' };
+		static LOWEST = -3;
+		static HIGHEST = 6;
+
+		// The named ratios design systems use (a custom one is allowed).
+		static RATIOS = [
+			[ 1.067, 'Minor second' ],
+			[ 1.125, 'Major second' ],
+			[ 1.2, 'Minor third' ],
+			[ 1.25, 'Major third' ],
+			[ 1.333, 'Perfect fourth' ],
+			[ 1.414, 'Augmented fourth' ],
+			[ 1.5, 'Perfect fifth' ],
+			[ 1.618, 'Golden ratio' ],
 		];
 
 		static SECTION = [ 'm', 'l', 'xl' ];
 		static SHADES = [ 'ultra-light', 'light', 'semi-light', 'medium', 'semi-dark', 'dark', 'ultra-dark' ];
 		static SHADE_SHORT = [ 'UL', 'L', 'SL', 'M', 'SD', 'D', 'UD' ];
-		static RADII = [
-			[ 'xs', -2 ],
-			[ 's', -1 ],
-			[ 'm', 0 ],
-			[ 'l', 1 ],
-			[ 'xl', 2 ],
-		];
-
 		static SHADOWS = [
 			[ 's', '0 1px 3px', 1 ],
 			[ 'm', '0 6px 16px', 1.25 ],
@@ -80,27 +80,49 @@
 			return Number( min ) === Number( max ) ? n( max ) + ' px' : n( min ) + ' → ' + n( max ) + ' px';
 		}
 
-		static steps( base, ratio ) {
-			return DesignScale.STEPS.map( ( [ slug, e ] ) => {
+		// [[exponent, name]] of a range.
+		static names( range ) {
+			const out = [];
+
+			for ( let e = Number( range[ 0 ] ); e <= Number( range[ 1 ] ); e++ ) {
+				out.push( [ e, DesignScale.NAMES[ e ] ] );
+			}
+
+			return out;
+		}
+
+		// "Perfect fourth" for 1.333, or null for a custom ratio.
+		static ratioName( value ) {
+			const found = DesignScale.RATIOS.find( ( [ r ] ) => Math.abs( r - Number( value ) ) < 0.0005 );
+			return found ? found[ 1 ] : null;
+		}
+
+		static steps( base, ratio, range ) {
+			return DesignScale.names( range ).map( ( [ e, slug ] ) => {
 				const phone = base[ 0 ] * Math.pow( ratio[ 0 ], e );
 				const desktop = base[ 1 ] * Math.pow( e < 0 ? ratio[ 0 ] : ratio[ 1 ], e );
 
-				return { slug, min: DesignScale.round( Math.min( phone, desktop ) ), max: DesignScale.round( desktop ) };
+				return { slug, e, min: DesignScale.round( Math.min( phone, desktop ) ), max: DesignScale.round( desktop ) };
 			} );
 		}
 
 		static textSizes( scale ) {
-			return DesignScale.steps( scale.text.base, scale.text.ratio ).map( ( step ) => ( { ...step, name: step.slug.toUpperCase() } ) );
+			return DesignScale.steps( scale.text.base, scale.text.ratio, scale.text.range ).map( ( step ) => ( { ...step, name: step.slug.toUpperCase() } ) );
 		}
 
 		// space-xs..2xl, then section-space-m/l/xl (a step times the section multiplier).
 		static space( scale ) {
-			const steps = DesignScale.steps( scale.space.base, scale.space.ratio );
+			const steps = DesignScale.steps( scale.space.base, scale.space.ratio, scale.space.range );
 			const sec = scale.space.section;
 			const out = steps.map( ( step ) => ( { ...step, token: 'space-' + step.slug, name: step.slug.toUpperCase() } ) );
 
 			DesignScale.SECTION.forEach( ( slug ) => {
 				const step = steps.find( ( s ) => s.slug === slug );
+
+				if ( ! step ) {
+					return;
+				}
+
 				const min = DesignScale.round( step.min * sec[ 0 ] );
 				const max = DesignScale.round( Math.max( min, step.max * sec[ 1 ] ) );
 
@@ -111,7 +133,7 @@
 		}
 
 		static radii( scale ) {
-			return DesignScale.RADII.map( ( [ slug, e ] ) => ( { slug, px: DesignScale.round( scale.radius.base * Math.pow( scale.radius.ratio, e ), 1 ) } ) );
+			return DesignScale.names( scale.radius.range ).map( ( [ e, slug ] ) => ( { slug, e, px: DesignScale.round( scale.radius.base * Math.pow( scale.radius.ratio, e ), 1 ) } ) );
 		}
 
 		static rgb( hex ) {

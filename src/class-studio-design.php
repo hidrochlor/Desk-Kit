@@ -533,7 +533,7 @@ class Desk_Studio_Design {
 		list( $color_vars, $color_root ) = Desk_Studio_Design_Scale::color_scss( $colors, $clean['scale']['shades'] );
 		list( $scale_vars, $scale_root ) = Desk_Studio_Design_Scale::scss( $clean['scale'], $colors );
 
-		$lines   = array_merge( $lines, $color_vars );
+		$lines   = array_merge( $lines, $color_vars, array( '' ), Desk_Studio_Design_Scale::contrast_lines( $colors ) );
 		$lines[] = '';
 		$lines[] = '// Fonts.';
 
@@ -542,7 +542,7 @@ class Desk_Studio_Design {
 		}
 
 		$lines[] = '';
-		$lines[] = '// Text sizes (xs-2xl; m = body text). For headings and body, prefer a text style (below).';
+		$lines[] = '// Text sizes (' . reset( $clean['sizes'] )['slug'] . '-' . end( $clean['sizes'] )['slug'] . '; m = body text). For headings and body, prefer a text style (below).';
 		$lines   = array_merge( $lines, $this->text->scss_vars( $clean['sizes'] ), $scale_vars );
 		$lines[] = '';
 		$lines[] = ':root {';
