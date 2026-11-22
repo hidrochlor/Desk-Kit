@@ -1,0 +1,21 @@
+.footer {
+	padding: 2rem 1.5rem;
+	background: $color-primary;
+	color: $color-light;
+
+	&__inner {
+		align-items: center;
+		gap: 1rem;
+	}
+
+	&__brand {
+		margin: 0;
+		font-weight: 700;
+	}
+
+	&__note {
+		margin: 0;
+		opacity: 0.7;
+		font-size: $text-s;
+	}
+}

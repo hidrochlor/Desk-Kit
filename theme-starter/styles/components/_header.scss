@@ -1,0 +1,242 @@
+// Sticky site header. The template part wrapper (.site-header) is the sticky
+// element, because sticky only works against the scrolling page, not the inner group.
+.site-header {
+	position: sticky;
+	top: var(--wp-admin--admin-bar--height, 0px);
+	z-index: 100;
+}
+
+.header {
+	--header-pad: 1.25rem;
+
+	padding: var(--header-pad) 1.5rem;
+	background: rgba($color-light, 0.82);
+	backdrop-filter: saturate(160%) blur(12px);
+	-webkit-backdrop-filter: saturate(160%) blur(12px);
+	position: relative;
+	border-bottom: 1px solid transparent;
+	transition: padding 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+
+	// backdrop-filter makes .header the containing block for position:fixed children,
+	// which traps the open mobile menu (and its close button) inside the header's box.
+	// Drop it while the overlay is open so the menu covers the viewport as intended.
+	&:has(.wp-block-navigation__responsive-container.is-menu-open) {
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+	}
+
+	// Accent strip along the top edge.
+	&::before {
+		content: '';
+		position: absolute;
+		inset: 0 0 auto;
+		height: 3px;
+		background: linear-gradient(90deg, $color-accent, rgba($color-accent, 0.4));
+	}
+
+	// Set by header.js once the page has scrolled.
+	.is-scrolled & {
+		--header-pad: 0.6rem;
+
+		background: rgba($color-light, 0.94);
+		border-bottom-color: rgba($color-primary, 0.08);
+		box-shadow: 0 6px 24px rgba($color-primary, 0.08);
+	}
+
+	&__inner {
+		align-items: center;
+		gap: 1.5rem;
+		max-width: 72rem;
+		margin: 0 auto;
+	}
+
+	&__brand {
+		flex: 0 1 auto;
+		min-width: 0;
+		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-family: $font-heading;
+		font-size: $text-l;
+		font-weight: 700;
+		letter-spacing: -0.01em;
+		transition: font-size 0.25s ease;
+
+		.is-scrolled & {
+			font-size: $text-m;
+		}
+
+		a {
+			color: $color-primary;
+			text-decoration: none;
+
+			&::after {
+				content: '.';
+				color: $color-accent;
+			}
+		}
+	}
+
+	&__actions {
+		flex: 0 0 auto;
+		align-items: center;
+		gap: 1.5rem;
+	}
+
+	&__nav {
+		font-size: $text-s;
+		font-weight: 500;
+
+		a {
+			position: relative;
+			color: $color-primary;
+			text-decoration: none;
+
+			&::after {
+				content: '';
+				position: absolute;
+				left: 0;
+				right: 0;
+				bottom: -4px;
+				height: 2px;
+				background: $color-accent;
+				transform: scaleX(0);
+				transform-origin: left;
+				transition: transform 0.2s ease;
+			}
+
+			&:hover,
+			&:focus-visible {
+				color: $color-accent;
+
+				&::after {
+					transform: scaleX(1);
+				}
+			}
+		}
+
+		// Hamburger and close buttons: a fixed tap target that flex can't shrink.
+		.wp-block-navigation__responsive-container-open,
+		.wp-block-navigation__responsive-container-close {
+			align-items: center;
+			justify-content: center;
+			flex-shrink: 0;
+			width: 2.75rem;
+			height: 2.75rem;
+			padding: 0;
+			color: $color-primary;
+
+			svg {
+				width: 1.5rem;
+				height: 1.5rem;
+			}
+		}
+
+		// Mobile menu: a drawer that slides in from the right instead of a full-width overlay.
+		.wp-block-navigation__responsive-container.is-menu-open {
+			left: auto;
+			right: 0;
+			width: min(20rem, 85vw);
+			padding: 1.5rem 1.5rem 2rem;
+			background: $color-light;
+			// Dims the page behind the drawer.
+			box-shadow: 0 0 0 100vmax rgba($color-primary, 0.45), -8px 0 32px rgba($color-primary, 0.18);
+			animation: header-drawer-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+
+			// Anchor the close button to the padded dialog, not the drawer's raw edge.
+			.wp-block-navigation__responsive-dialog {
+				position: relative;
+			}
+
+			// Core pins a small close button flush to the top-right corner;
+			// make it a proper tap target, inset by the drawer padding.
+			.wp-block-navigation__responsive-container-close {
+				display: inline-flex;
+				top: 0;
+				right: 0;
+				width: 3rem;
+				height: 3rem;
+				border-radius: 999px;
+				background: rgba($color-primary, 0.06);
+				transition: background 0.2s ease;
+
+				&:hover,
+				&:focus-visible {
+					background: rgba($color-accent, 0.15);
+					color: $color-accent;
+				}
+
+				svg {
+					width: 1.75rem;
+					height: 1.75rem;
+				}
+			}
+
+			.wp-block-navigation__responsive-container-content {
+				padding-top: 4.5rem;
+			}
+
+			// Keep links readable, no underline animation.
+			a::after {
+				display: none;
+			}
+		}
+	}
+
+	&__cta {
+		flex-shrink: 0;
+		margin: 0;
+	}
+
+	&__button .wp-block-button__link {
+		padding: 0.6rem 1.25rem;
+		border-radius: 999px;
+		white-space: nowrap;
+		background: $color-primary;
+		color: $color-light;
+		font-size: $text-s;
+		font-weight: 600;
+		text-decoration: none;
+		transition: background 0.2s ease, transform 0.2s ease;
+
+		&:hover,
+		&:focus-visible {
+			background: $color-accent;
+			transform: translateY(-1px);
+		}
+	}
+
+	@media (max-width: 600px) {
+		&__actions {
+			gap: 0.75rem;
+		}
+
+		&__cta {
+			display: none;
+		}
+	}
+}
+
+@keyframes header-drawer-in {
+	from {
+		transform: translateX(100%);
+	}
+
+	to {
+		transform: translateX(0);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.header,
+	.header * {
+		transition: none !important;
+		animation: none !important;
+	}
+}
+
+// Anchored sections stop below the sticky header instead of under it.
+html {
+	scroll-padding-top: 6rem;
+}

@@ -1,0 +1,165 @@
+/* The fields box under the post in Gutenberg (Desk_Field_Box). A grid of cells with thin lines
+   between them: label, help text, the input. */
+
+#desk-fields .inside {
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+}
+
+.desk-fields__loading {
+	margin: 0;
+	padding: 16px;
+	color: #757575;
+}
+
+.desk-fields__grid {
+	display: grid;
+	grid-template-columns: repeat( 12, minmax( 0, 1fr ) );
+	margin-right: -1px;
+	border-top: 1px solid #e0e0e0;
+}
+
+.desk-fields__cell {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+	padding: 16px 20px 18px;
+	border-right: 1px solid #e0e0e0;
+	border-bottom: 1px solid #e0e0e0;
+}
+
+.desk-fields__label {
+	display: flex;
+	gap: 2px;
+	align-items: baseline;
+	color: #1e1e1e;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.desk-fields__star {
+	color: #cc1818;
+}
+
+.desk-fields__count {
+	margin-left: auto;
+	color: #757575;
+	font-size: 11px;
+	font-weight: 400;
+}
+
+/* The input sits at the bottom of its cell, so a row's inputs line up whether or not a field has
+   help text. */
+#desk-fields .desk-fields__cell > :last-child {
+	margin-top: auto;
+}
+
+.desk-fields__help {
+	margin: -2px 0 4px;
+	color: #757575;
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.desk-fields__input,
+.desk-fields__cell select.desk-fields__input {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: none;
+	min-height: 40px;
+	margin: 0;
+	padding: 8px 12px;
+	border: 1px solid #949494;
+	border-radius: 2px;
+	background-color: #fff; /* not the shorthand: WordPress draws a select's arrow as a background image */
+	box-shadow: none;
+	color: #1e1e1e;
+	font-size: 14px;
+	line-height: 1.4;
+}
+
+.desk-fields__cell select.desk-fields__input {
+	padding-right: 32px;
+}
+
+textarea.desk-fields__input {
+	min-height: 84px;
+	resize: vertical;
+}
+
+.desk-fields__input:focus {
+	border-color: var( --wp-admin-theme-color, #3858e9 );
+	outline: 0;
+	box-shadow: 0 0 0 1px var( --wp-admin-theme-color, #3858e9 );
+}
+
+/* A required field still empty: a thin red line on the left of its box. */
+.desk-fields__cell.is-missing .desk-fields__input {
+	border-left: 3px solid #cc1818;
+}
+
+.desk-fields__with-icon {
+	position: relative;
+}
+
+.desk-fields__with-icon .dashicons {
+	position: absolute;
+	top: 50%;
+	left: 10px;
+	color: #757575;
+	transform: translateY( -50% );
+	pointer-events: none;
+}
+
+.desk-fields__with-icon .desk-fields__input {
+	padding-left: 36px;
+}
+
+.desk-fields__toggle {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	min-height: 40px;
+	font-size: 13px;
+}
+
+.desk-fields__image {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+}
+
+.desk-fields__image img,
+.desk-fields__noimage {
+	flex: none;
+	width: 120px;
+	height: 80px;
+	border: 1px solid #e0e0e0;
+	border-radius: 2px;
+	object-fit: cover;
+	background: #f6f7f7;
+}
+
+.desk-fields__noimage {
+	display: grid;
+	place-items: center;
+	color: #757575;
+	font-size: 12px;
+}
+
+.desk-fields__imagebuttons {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	align-items: flex-start;
+}
+
+/* Narrow screens: one field per row. */
+@media ( max-width: 782px ) {
+	.desk-fields__cell {
+		grid-column: span 12 !important;
+	}
+}

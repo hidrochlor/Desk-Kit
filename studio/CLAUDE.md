@@ -14,7 +14,7 @@ Screen:
 - Left rail: Structure and Components (side panels); Templates, Content and Design (full-screen views). Bottom: Artefacts (full-screen view), toggle editors, toggle Claude, Settings, exit. Rail tooltips are one word.
 
 ## Repos and deploy
-- This repo (`hidrochlor/Desk-Studio`) = the plugin `wp-content/plugins/desk-studio`. Not deployed.
+- This repo (`hidrochlor/desk-kit`, was Desk-Studio; clone at `C:\dev\desk-kit`) holds the tools for every site: `studio/` (this plugin, reached from each site as a junction `wp-content/plugins/desk-studio` -> `C:\dev\desk-kit\studio`; never deployed), `runtime/` (master of desk-runtime: edit the runtime HERE, sites get a copy; version = `DESK_RUNTIME_VERSION` in `runtime/desk-runtime.php`) and `theme-starter/` (the blank Desk theme a new site starts from: header, footer, an empty home, standard design). Plan: `studio/docs/desk-kit.md`.
 - Site repo (`hidrochlor/TheMadCopywriter`, main) is rooted at `wp-content`. It tracks only `themes/desk-theme/`, `plugins/desk-runtime/`, `uploads/` (since 21 Nov 2026: images in theme files point at uploads; see Images) and `desk-content/` (content as files, see Content as files). Hostinger auto-deploys it to `public_html/staging/wp-content`.
 - NEVER point deploys at the live site or push to live without Victor saying so.
 - Local site: Local by Flywheel, themadcopywriter.local, PHP 8.2, WP 7.1.x, Windows 11.
