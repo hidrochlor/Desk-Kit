@@ -16,43 +16,51 @@
 	}
 
 	// The Design view (rail icon "Design"): the site's design system.
-	// Left: the menus (Colors, Fonts, Text) with counts.
-	// Middle: the board (DesignBoard): the tokens drawn as they are now, saved or not: swatches
-	//   and a contrast grid, font weights, the size ladder at a screen width you pick, the styles.
-	// Right: the menu's lists (Text has two: Sizes and Styles). Each row: what it looks like, its
-	//   code name, how often it is used. The clicked row opens its fields (Selected panel style).
-	// One Save writes them all: theme.json, design.json (text styles) and the generated block in
-	// styles/_tokens.scss. Unsaved edits are kept while the view is closed.
+	// Left: the menus (Colors, Fonts, Text, Spacing, Layout, Effects; then Output) with counts.
+	// Middle: the board (DesignBoard): the scale's knobs (base sizes, ratios...) and every token
+	//   drawn at real size, saved or not.
+	// Right: the menu's token list. Each row: what it looks like, its code name, its value, how
+	//   often it is used; the clicked row opens its fields (Selected panel style). Colors, fonts
+	//   and text styles are edited there; sizes, spacing, layout and effects come from the scale
+	//   (change the numbers in the middle), so their rows only show what they are.
+	// One Save writes them all: theme.json, design.json (the scale, text styles) and the generated
+	// block in styles/_tokens.scss. Unsaved edits are kept while the view is closed.
 	class DesignView {
-		// Each kind of token: its list, code name, usage key.
+		// Lists you edit row by row: their code name and usage key. The others (made from the scale)
+		// have a token per row ('space-m') instead.
 		static KINDS = {
 			colors: { title: 'Colors', single: 'color', code: ( s ) => '$color-' + s, vars: ( s ) => '$color-' + s + '   var(--color-' + s + ')', usage: ( s ) => 'color-' + s },
 			fonts: { title: 'Fonts', single: 'font', code: ( s ) => '$font-' + s, vars: ( s ) => '$font-' + s + '   var(--font-' + s + ')', usage: ( s ) => 'font-' + s },
-			sizes: { title: 'Sizes', single: 'size', code: ( s ) => '$text-' + s, vars: ( s ) => '$text-' + s + '   var(--text-' + s + ')', usage: ( s ) => 'text-' + s },
 			styles: { title: 'Styles', single: 'style', code: ( s ) => '@include text-' + s, vars: ( s ) => '@include text-' + s + ';', usage: ( s ) => 'mixin-' + s },
+			sizes: { title: 'Sizes', single: 'size' },
+			space: { title: 'Spacing', single: 'step' },
+			layout: { title: 'Layout', single: 'token' },
+			effects: { title: 'Effects', single: 'token' },
 		};
 
 		static MENUS = [
 			{ id: 'colors', label: 'Colors', lists: [ 'colors' ] },
 			{ id: 'fonts', label: 'Fonts', lists: [ 'fonts' ] },
 			{ id: 'text', label: 'Text', lists: [ 'sizes', 'styles' ] },
+			{ id: 'spacing', label: 'Spacing', lists: [ 'space' ] },
+			{ id: 'layout', label: 'Layout', lists: [ 'layout' ] },
+			{ id: 'effects', label: 'Effects', lists: [ 'effects' ] },
+			{ id: 'output', label: 'Output', lists: [] },
 		];
 
-		// "Dark Blue" -> "dark-blue": the code name SCSS uses. Sizes may start with a digit (2xl).
+		static EDITABLE = [ 'colors', 'fonts', 'styles' ];
+
+		// "Dark Blue" -> "dark-blue": the code name SCSS uses. Styles may start with a digit.
 		static slugify( text, list ) {
 			return String( text )
 				.toLowerCase()
 				.replace( /[^a-z0-9]+/g, '-' )
-				.replace( list === 'sizes' || list === 'styles' ? /^-+|-+$/g : /^[^a-z]+|-+$/g, '' )
+				.replace( list === 'styles' ? /^-+|-+$/g : /^[^a-z]+|-+$/g, '' )
 				.slice( 0, 31 );
 		}
 
 		static isHex( value ) {
 			return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test( value );
-		}
-
-		static hexOf( rgba ) {
-			return rgba ? '#' + rgba.slice( 0, 3 ).map( ( v ) => v.toString( 16 ).padStart( 2, '0' ) ).join( '' ) + ( rgba[ 3 ] < 1 ? ' at ' + Math.round( rgba[ 3 ] * 100 ) + '%' : '' ) : '';
 		}
 
 		// view: the .ds-view section. onSaved(): after a save. onFiles(): SCSS files changed on
@@ -64,11 +72,14 @@
 			this.onSaved = onSaved;
 			this.onFiles = onFiles;
 			this.menu = 'colors';
-			this.rows = { colors: [], fonts: [], sizes: [], styles: [] };
+			this.rows = { colors: [], fonts: [], styles: [], sizes: [], space: [], layout: [], effects: [] };
+			this.scale = null;
+			this.defaults = null;
 			this.usage = {};
 			this.typed = [];
 			this.selected = null; // key of the open row
 			this.dirty = false;
+			this.saved = false; // the design was saved at least once (design.json has a scale)
 			this.loaded = false;
 			this.status = { text: '', error: false };
 			this.nextKey = 1;
@@ -104,32 +115,91 @@
 			}
 		}
 
+		// Only called with nothing unsaved, so the server may also delete font files no saved font
+		// uses (a font picked and dropped again without a save leaves its files behind).
 		async load() {
-			const data = await ds.Api.design();
+			const data = await ds.Api.design( true );
 			const keep = this.current();
 			const wrap = ( list ) => ( row ) => ( { ...row, key: this.newKey(), list, saved: Boolean( row.slug ) } );
 
-			this.rows = {
-				colors: data.colors.map( wrap( 'colors' ) ),
-				fonts: data.fonts.map( ( font ) => {
-					const row = wrap( 'fonts' )( font );
+			this.rows.colors = data.colors.map( wrap( 'colors' ) );
+			this.rows.fonts = data.fonts.map( ( font ) => {
+				const row = wrap( 'fonts' )( font );
 
-					row.faces = row.faces || [];
-					row.fallback = ds.FontFields.fallbackOf( row );
-					return row;
-				} ),
-				sizes: ( data.sizes || [] ).map( wrap( 'sizes' ) ),
-				styles: ( data.styles || [] ).map( wrap( 'styles' ) ),
-			};
+				row.faces = row.faces || [];
+				row.fallback = ds.FontFields.fallbackOf( row );
+				return row;
+			} );
+			this.rows.styles = ( data.styles || [] ).map( ( style ) => ( { ...wrap( 'styles' )( style ), saved: ! data.fresh, fixed: true } ) );
+			this.scale = data.scale;
+			this.defaults = data.defaults;
 			this.usage = data.usage || {};
 			this.typed = data.typed || [];
-			this.dirty = false;
+			this.saved = ! data.fresh;
+			this.dirty = Boolean( data.fresh );
 			this.loaded = true;
+			this.derive();
 
 			// Keep the same token open (by list and code name: keys are new after a load).
-			const again = keep && this.rows[ keep.list ].find( ( row ) => row.slug === keep.slug );
+			const again = keep && this.rows[ keep.list ].find( ( row ) => this.slugOf( row ) === this.slugOf( keep ) );
 			this.selected = again ? again.key : null;
+			this.status = data.fresh ? { text: 'The standard design system, not saved yet. Save to use it on the site.', error: false } : { text: '', error: false };
 			this.paintFaces();
+		}
+
+		// The lists made from the scale. Keys stay the same, so an open row stays open.
+		derive() {
+			const S = ds.DesignScale;
+			const sc = this.scale;
+			const made = ( list, row ) => ( { ...row, list, key: list + ':' + row.token, derived: true, saved: true } );
+			const color = ( ref ) => this.colorHex( ref );
+			const fx = sc.effects;
+
+			this.rows.sizes = S.textSizes( sc ).map( ( s ) => made( 'sizes', { ...s, token: 'text-' + s.slug, css: S.fluid( s.min, s.max ) } ) );
+			this.rows.space = S.space( sc ).map( ( s ) => made( 'space', { ...s, css: S.fluid( s.min, s.max ) } ) );
+			this.rows.layout = [
+				made( 'layout', { token: 'content-width', name: 'Content width', look: 'width', px: sc.layout.content, css: sc.layout.content + 'px', help: 'The widest text and cards get: max-width: $content-width.' } ),
+				made( 'layout', { token: 'wide-width', name: 'Wide width', look: 'width', px: sc.layout.wide, css: sc.layout.wide + 'px', help: 'For wider blocks: big images, galleries.' } ),
+				made( 'layout', { token: 'gutter', name: 'Side padding', look: 'gutter', min: sc.layout.gutter[ 0 ], max: sc.layout.gutter[ 1 ], css: S.fluid( sc.layout.gutter[ 0 ], sc.layout.gutter[ 1 ] ), help: 'Space at the left and right of the page, so text never touches the screen edge.' } ),
+				...S.radii( sc ).map( ( r ) => made( 'layout', { token: 'radius-' + r.slug, name: 'Corner ' + r.slug.toUpperCase(), look: 'radius', px: r.px, css: S.num( r.px, 1 ) + 'px' } ) ),
+				made( 'layout', { token: 'radius-full', name: 'Corner full', look: 'radius', px: 999, css: '999px', help: 'Pills and circles.' } ),
+			];
+			this.rows.effects = [
+				made( 'effects', { token: 'border', name: 'Border', look: 'border', css: S.num( fx.border, 1 ) + 'px solid ' + color( fx.borderColor ), help: 'Also $border-width and $border-color on their own.' } ),
+				...S.SHADOWS.map( ( [ slug, geometry, factor ] ) => made( 'effects', { token: 'shadow-' + slug, name: 'Shadow ' + slug.toUpperCase(), look: 'shadow', css: geometry + ' ' + S.rgba( color( fx.shadowColor ), ( fx.shadow / 100 ) * factor ) } ) ),
+				made( 'effects', { token: 'overlay', name: 'Overlay', look: 'overlay', css: S.rgba( color( fx.overlayColor ), fx.overlay / 100 ), help: 'A dark layer over an image, so text on it can be read.' } ),
+				made( 'effects', { token: 'transition', name: 'Transition', look: 'speed', css: S.num( fx.speed ) + 'ms ease', help: 'e.g. transition: color $transition;' } ),
+			];
+		}
+
+		// "primary" or "primary-ultra-light" -> its hex now (unsaved colors too).
+		colorHex( ref ) {
+			for ( const row of this.rows.colors ) {
+				const slug = this.slugOf( row );
+
+				if ( ref === slug ) {
+					return row.color;
+				}
+
+				const at = ds.DesignScale.SHADES.findIndex( ( shade ) => ref === slug + '-' + shade );
+
+				if ( at >= 0 ) {
+					const shades = ds.DesignScale.shades( row.color, this.scale.shades );
+					return shades ? shades[ at ] : '';
+				}
+			}
+
+			return '';
+		}
+
+		// Every color and shade, for a color dropdown: [{value, label}].
+		colorOptions( withShades = true ) {
+			return this.rows.colors.flatMap( ( row ) => {
+				const slug = this.slugOf( row );
+				const name = row.name || slug;
+
+				return [ { value: slug, label: name } ].concat( withShades ? ds.DesignScale.SHADES.map( ( shade ) => ( { value: slug + '-' + shade, label: name + ' · ' + shade } ) ) : [] );
+			} );
 		}
 
 		get info() {
@@ -146,39 +216,78 @@
 		}
 
 		// A saved row keeps its code name; a new one takes it from the Name as you type.
-		// fixed: a starter row (h1, body...) keeps the code name it came with.
+		// fixed: a standard row (h1, body...) keeps the code name it came with.
 		slugOf( row ) {
+			if ( row.derived ) {
+				return row.token;
+			}
+
 			return row.saved || row.fixed ? row.slug : DesignView.slugify( row.name, row.list );
 		}
 
 		codeOf( row ) {
+			if ( row.derived ) {
+				return '$' + row.token;
+			}
+
 			const slug = this.slugOf( row );
 			return slug ? DesignView.KINDS[ row.list ].code( slug ) : '';
 		}
 
-		usageOf( row ) {
-			return this.usage[ DesignView.KINDS[ row.list ].usage( this.slugOf( row ) ) ] || null;
+		varsOf( row ) {
+			return row.derived ? '$' + row.token + '   var(--' + row.token + ')' : DesignView.KINDS[ row.list ].vars( this.slugOf( row ) );
 		}
 
-		// Something changed: list, menu counts, board.
+		// {count, files} or null. A color counts its shades too.
+		usageOf( row ) {
+			if ( row.derived ) {
+				return this.usage[ row.token ] || null;
+			}
+
+			const key = DesignView.KINDS[ row.list ].usage( this.slugOf( row ) );
+			const keys = row.list === 'colors' ? [ key, ...ds.DesignScale.SHADES.map( ( shade ) => key + '-' + shade ) ] : [ key ];
+			const found = keys.map( ( k ) => this.usage[ k ] ).filter( Boolean );
+
+			if ( ! found.length ) {
+				return null;
+			}
+
+			return { count: found.reduce( ( sum, u ) => sum + u.count, 0 ), files: [ ...new Set( found.flatMap( ( u ) => u.files ) ) ] };
+		}
+
+		// Something changed: the lists made from the scale, list, menu counts, board.
+		// Typing in a field on the right keeps that field: only the row heads are repainted then.
 		changed() {
 			this.dirty = true;
+			this.derive();
 			this.setStatus( 'Not saved yet' );
 			this.renderNav();
-			this.menuRows().forEach( ( row ) => this.paintHead( row ) );
+
+			if ( this.side.contains( document.activeElement ) ) {
+				this.menuRows().forEach( ( row ) => this.paintHead( row ) );
+			} else {
+				this.renderSide();
+			}
+
 			this.paintFaces();
-			this.board.render();
+			this.board.refresh();
 		}
 
 		// ---- Drawing ----
 
 		render() {
 			this.renderNav();
+			this.renderSide();
+			this.board.render();
+		}
 
+		renderSide() {
+			const scroll = this.side.scrollTop;
 			const head = el( 'header', 'ds-tokens__head' );
 			const title = el( 'span', 'ds-tokens__title', this.info.label );
 			const save = el( 'button', 'ds-btn ds-btn--primary', 'Save' );
-			const single = this.info.lists.length === 1;
+			const lists = this.info.lists;
+			const single = lists.length === 1 && DesignView.EDITABLE.includes( lists[ 0 ] );
 
 			save.type = 'button';
 			save.title = 'Save the design (Ctrl+S). Writes theme.json, design.json and styles/_tokens.scss.';
@@ -186,7 +295,7 @@
 			head.append( title );
 
 			if ( single ) {
-				head.append( this.addButton( this.info.lists[ 0 ], 'ds-btn', '+ Add' ) );
+				head.append( this.addButton( lists[ 0 ], 'ds-btn', '+ Add' ) );
 			}
 
 			head.append( save );
@@ -195,32 +304,41 @@
 
 			const parts = [ head, this.statusEl ];
 
-			this.info.lists.forEach( ( list ) => {
-				if ( ! single ) {
+			lists.forEach( ( list ) => {
+				if ( lists.length > 1 ) {
 					const listHead = el( 'div', 'ds-tokens__listhead' );
 
-					listHead.append( el( 'span', '', DesignView.KINDS[ list ].title ), this.addButton( list, 'ds-linkbtn', '+ Add ' + DesignView.KINDS[ list ].single ) );
+					listHead.append( el( 'span', '', DesignView.KINDS[ list ].title ) );
+
+					if ( DesignView.EDITABLE.includes( list ) ) {
+						listHead.append( this.addButton( list, 'ds-linkbtn', '+ Add ' + DesignView.KINDS[ list ].single ) );
+					}
+
 					parts.push( listHead );
 				}
 
 				parts.push( this.listEl( list ) );
 			} );
 
-			if ( this.menu === 'text' ) {
-				parts.push( this.text.typedList() );
+			if ( this.menu === 'output' ) {
+				parts.push( this.outputSide() );
 			}
 
 			parts.push( el( 'p', 'ds-note ds-tokens__help', this.help() ) );
 			this.side.replaceChildren( ...parts );
+			this.side.scrollTop = scroll;
 			this.paintStatus();
-			this.board.render();
 		}
 
 		help() {
 			return {
-				colors: 'Use a color in SCSS as $color-x or var(--color-x). The count is how often your styles and theme.json use it.',
+				colors: 'Use a color in SCSS as $color-x or var(--color-x); a shade as $color-x-light. The count is how often your styles and theme.json use the color or its shades. Only the colors themselves go into the block editor\'s color picker.',
 				fonts: 'Use a font in SCSS as $font-x or var(--font-x). Font files are kept in the theme (assets/fonts) and deploy with it: visitors never call Google.',
-				text: 'Sizes: $text-x in SCSS, and the sizes offered in the block editor. Styles: @include text-x in SCSS; styles called h1-h6 and body are also the site\'s defaults for those elements.',
+				text: 'Sizes come from the base size and ratio in the middle: $text-x in SCSS, and the sizes the block editor offers. Styles: @include text-x; styles called h1-h6 and body are also the site\'s defaults for those tags.',
+				spacing: 'Gaps, padding and margins: $space-x. Space above and below a section: $section-space-x. Also the block editor\'s spacing steps.',
+				layout: 'max-width: $content-width; padding-inline: $gutter; border-radius: $radius-m.',
+				effects: 'box-shadow: $shadow-m; border: $border; background: $overlay; transition: color $transition.',
+				output: '',
 			}[ this.menu ];
 		}
 
@@ -246,28 +364,21 @@
 			return box;
 		}
 
-		// An empty list: sizes and styles offer a standard set to start from.
+		// An empty list: styles offer the standard h1, h2 and body.
 		emptyNote( list ) {
 			const box = el( 'div', 'ds-tokens__empty' );
 
-			if ( list === 'sizes' || list === 'styles' ) {
-				const start = el( 'button', 'ds-btn', list === 'sizes' ? 'Start with a standard scale' : 'Start with standard styles' );
+			if ( list === 'styles' ) {
+				const start = el( 'button', 'ds-btn', 'Add h1, h2 and body' );
 
 				start.type = 'button';
-				start.title = list === 'sizes' ? 'XS to 5XL, close to the sizes your styles use now. Change any of them.' : 'Heading 1-6, Body, Lead, Small, Label' + ( this.rows.sizes.length ? '.' : ', and the standard sizes they use.' );
+				start.title = 'The standard styles: headings in the heading font, body text in the body font.';
 				start.addEventListener( 'click', () => {
-					if ( list === 'sizes' ) {
-						this.text.starterSizes();
-					} else {
-						this.text.starterStyles();
-					}
-
+					this.text.standardStyles();
 					this.selected = null;
-					this.dirty = true;
-					this.render();
 					this.changed();
 				} );
-				box.append( el( 'p', 'ds-props__help', list === 'sizes' ? 'No sizes yet.' : 'No text styles yet.' ), start );
+				box.append( el( 'p', 'ds-props__help', 'No text styles yet.' ), start );
 			} else {
 				box.append( el( 'p', 'ds-props__help', 'None yet. Press + Add.' ) );
 			}
@@ -285,20 +396,19 @@
 
 		renderNav() {
 			const head = el( 'div', 'ds-view__navhead' );
+			const item = ( menu ) => {
+				const button = el( 'button', 'ds-item ds-media__filter' + ( this.menu === menu.id ? ' is-active' : '' ) );
+				const count = menu.lists.length ? String( menu.lists.reduce( ( sum, list ) => sum + this.rows[ list ].length, 0 ) ) : 'CSS';
+
+				button.type = 'button';
+				button.append( el( 'span', '', menu.label ), el( 'span', 'ds-media__count', count ) );
+				button.addEventListener( 'click', () => this.showMenu( menu.id ) );
+				return button;
+			};
+			const menus = DesignView.MENUS.filter( ( menu ) => menu.id !== 'output' );
 
 			head.append( el( 'span', '', 'Tokens' ) );
-
-			const items = DesignView.MENUS.map( ( menu ) => {
-				const item = el( 'button', 'ds-item ds-media__filter' + ( this.menu === menu.id ? ' is-active' : '' ) );
-				const count = menu.lists.reduce( ( sum, list ) => sum + this.rows[ list ].length, 0 );
-
-				item.type = 'button';
-				item.append( el( 'span', '', menu.label ), el( 'span', 'ds-media__count', String( count ) ) );
-				item.addEventListener( 'click', () => this.showMenu( menu.id ) );
-				return item;
-			} );
-
-			this.nav.replaceChildren( head, ...items, el( 'p', 'ds-note', 'Next: spacing, layout widths, corners and shadows.' ) );
+			this.nav.replaceChildren( head, ...menus.map( item ), el( 'div', 'ds-tokens__navsep' ), item( DesignView.MENUS.find( ( menu ) => menu.id === 'output' ) ) );
 		}
 
 		// One token: a head (look, name, code, value, uses) and, when open, its fields.
@@ -332,8 +442,18 @@
 			const uses = el(
 				'span',
 				'ds-tok__uses' + ( used || element ? '' : ' is-none' ),
-				used ? used.count + ( used.count === 1 ? ' use' : ' uses' ) : element ? 'all <' + element + '>' : row.saved ? 'unused' : 'new'
+				used ? used.count + ( used.count === 1 ? ' use' : ' uses' ) : element ? 'all <' + element + '>' : row.saved && this.saved ? 'unused' : 'new'
 			);
+
+			this.paintLook( row, look, value );
+			uses.title = used ? 'Used in ' + used.files.join( ', ' ) : element ? 'The site\'s default for every <' + element + '>.' : row.saved && this.saved ? 'Nothing uses it yet.' : 'Not saved yet.';
+			text.append( el( 'span', 'ds-tok__name', row.name || 'New ' + DesignView.KINDS[ row.list ].single ), el( 'code', 'ds-tok__code', this.codeOf( row ) || 'type a name' ) );
+			row.dom.head.replaceChildren( look, text, value, uses );
+		}
+
+		// The small picture at the start of a row, and its value.
+		paintLook( row, look, value ) {
+			const S = ds.DesignScale;
 
 			if ( row.list === 'colors' ) {
 				if ( DesignView.isHex( row.color ) ) {
@@ -351,33 +471,66 @@
 			} else if ( row.list === 'sizes' ) {
 				look.classList.add( 'is-font' );
 				look.textContent = 'Aa';
-				look.style.fontSize = Math.max( 9, Math.min( 22, Number( row.max ) * 0.45 ) ) + 'px';
-				value.textContent = ds.TextFields.sizeLabel( row );
-			} else {
+				look.style.fontSize = Math.max( 9, Math.min( 22, row.max * 0.5 ) ) + 'px';
+				value.textContent = S.range( row.min, row.max );
+			} else if ( row.list === 'styles' ) {
 				const css = ds.TextFields.styleCss( row, this );
+				const size = this.rows.sizes.find( ( s ) => s.slug === row.size );
 
 				look.classList.add( 'is-font' );
 				look.textContent = 'Aa';
 				look.style.fontFamily = css.fontFamily || '';
 				look.style.fontWeight = css.fontWeight || '';
 				look.style.textTransform = css.textTransform || '';
-				value.textContent = [ row.size ? this.nameOf( 'sizes', row.size ) : '', row.weight ].filter( Boolean ).join( ' · ' ) || '—';
-			}
+				value.textContent = [ size ? size.name : '', row.weight ].filter( Boolean ).join( ' · ' ) || '—';
+			} else if ( row.list === 'space' ) {
+				const bar = el( 'span', 'ds-tok__bar' + ( row.section ? ' is-section' : '' ) );
 
-			uses.title = used ? 'Used in ' + used.files.join( ', ' ) : element ? 'The site\'s default for every <' + element + '>.' : row.saved ? 'Nothing uses it yet.' : 'Not saved yet.';
-			text.append( el( 'span', 'ds-tok__name', row.name || 'New ' + DesignView.KINDS[ row.list ].single ), el( 'code', 'ds-tok__code', this.codeOf( row ) || 'type a name' ) );
-			row.dom.head.replaceChildren( look, text, value, uses );
+				look.classList.add( 'is-bars' );
+				bar.style.width = Math.max( 3, Math.min( 26, row.max / ( row.section ? 8 : 3 ) ) ) + 'px';
+				look.append( bar );
+				value.textContent = S.range( row.min, row.max );
+			} else if ( row.list === 'layout' ) {
+				look.classList.add( 'is-shape', 'is-' + row.look );
+
+				if ( row.look === 'radius' ) {
+					look.style.borderRadius = Math.min( 14, row.px ) + 'px';
+				}
+
+				value.textContent = row.min !== undefined ? S.range( row.min, row.max ) : row.token === 'radius-full' ? 'full' : S.num( row.px, 1 ) + ' px';
+			} else {
+				look.classList.add( 'is-shape', 'is-' + row.look );
+
+				if ( row.look === 'shadow' ) {
+					look.style.boxShadow = row.css;
+				} else if ( row.look === 'border' ) {
+					look.style.border = row.css;
+				} else if ( row.look === 'overlay' ) {
+					look.style.background = row.css;
+				}
+
+				value.textContent = row.look === 'speed' ? S.num( this.scale.effects.speed ) + ' ms' : '';
+			}
 		}
 
-		nameOf( list, slug ) {
-			const row = this.rows[ list ].find( ( r ) => this.slugOf( r ) === slug );
+		fontName( slug ) {
+			const row = this.rows.fonts.find( ( r ) => this.slugOf( r ) === slug );
 			return row ? row.name || slug : slug + ' (not found)';
 		}
 
 		// fromBoard: clicked on the board, so bring its row into view on the right.
 		select( key, fromBoard = false ) {
+			const menu = DesignView.MENUS.find( ( m ) => m.lists.some( ( list ) => this.rows[ list ].some( ( row ) => row.key === key ) ) );
+
 			this.selected = key;
-			this.render();
+
+			if ( menu && menu.id !== this.menu ) {
+				this.menu = menu.id;
+				this.render();
+			} else {
+				this.renderSide();
+				this.board.refresh();
+			}
 
 			if ( fromBoard ) {
 				this.current()?.dom?.box.scrollIntoView( { block: 'nearest' } );
@@ -391,10 +544,8 @@
 				row.color = '#888888';
 			} else if ( list === 'fonts' ) {
 				Object.assign( row, { fontFamily: 'system-ui, sans-serif', family: '', id: '', faces: [], fallback: '' } );
-			} else if ( list === 'sizes' ) {
-				Object.assign( row, { min: 16, max: 16 } );
 			} else {
-				Object.assign( row, { font: '', size: '', weight: '', lineHeight: '', letterSpacing: '', uppercase: false } );
+				Object.assign( row, { font: '', size: 'm', weight: '', lineHeight: 'body', letterSpacing: '', uppercase: false } );
 			}
 
 			this.rows[ list ].push( row );
@@ -408,20 +559,19 @@
 		remove( row ) {
 			const used = this.usageOf( row );
 			const what = row.name || 'This ' + DesignView.KINDS[ row.list ].single;
+			const slug = this.slugOf( row );
+			const mine = ( ref ) => ref === slug || ds.DesignScale.SHADES.some( ( shade ) => ref === slug + '-' + shade );
+			const refs = row.list === 'colors' ? Object.entries( this.scale.effects ).filter( ( [ key, ref ] ) => /Color$/.test( key ) && mine( ref ) ) : [];
 
 			if ( used && ! window.confirm( what + ' is used ' + used.count + ( used.count === 1 ? ' time' : ' times' ) + ' in ' + used.files.join( ', ' ) + '.\n\nAfter Save those styles stop compiling until you change them. Remove it anyway?' ) ) {
 				return;
 			}
 
-			// Text styles that use this size or font would point at nothing: they let go of it.
-			const slug = this.slugOf( row );
-
-			if ( row.list === 'sizes' || row.list === 'fonts' ) {
-				const key = row.list === 'sizes' ? 'size' : 'font';
-
+			// Text styles that use this font would point at nothing: they let go of it.
+			if ( row.list === 'fonts' ) {
 				this.rows.styles.forEach( ( style ) => {
-					if ( style[ key ] === slug ) {
-						style[ key ] = '';
+					if ( style.font === slug ) {
+						style.font = '';
 					}
 				} );
 			}
@@ -429,14 +579,50 @@
 			const list = this.rows[ row.list ];
 
 			list.splice( list.indexOf( row ), 1 );
+
+			// Effects that used this color take the first color left (said in the status).
+			if ( refs.length && this.rows.colors.length ) {
+				const first = this.slugOf( this.rows.colors[ 0 ] );
+
+				refs.forEach( ( [ key, ref ] ) => ( this.scale.effects[ key ] = first + ref.slice( slug.length ) ) );
+			}
+
 			this.selected = null;
 			this.render();
+			this.changed();
+
+			if ( refs.length ) {
+				this.setStatus( 'Not saved yet. Effects used ' + what + ': they use ' + ( this.rows.colors[ 0 ].name || 'the first color' ) + ' now.' );
+			}
+		}
+
+		// Back to the standard values for some groups of the scale ('text', 'space'...).
+		resetScale( groups ) {
+			groups.forEach( ( group ) => ( this.scale[ group ] = ds.DesignScale.clone( this.defaults[ group ] ) ) );
+
+			if ( groups.includes( 'effects' ) ) {
+				const slugs = this.rows.colors.map( ( row ) => this.slugOf( row ) );
+
+				Object.keys( this.scale.effects ).forEach( ( key ) => {
+					const ref = this.scale.effects[ key ];
+
+					if ( /Color$/.test( key ) && ! this.colorHex( ref ) && slugs.length ) {
+						this.scale.effects[ key ] = slugs[ 0 ] + ref.slice( 'primary'.length );
+					}
+				} );
+			}
+
+			this.board.render();
 			this.changed();
 		}
 
 		// ---- The open row's fields ----
 
 		fields( row ) {
+			if ( row.derived ) {
+				return this.derivedFields( row );
+			}
+
 			const kind = DesignView.KINDS[ row.list ];
 			const box = el( 'div', 'ds-tok__fields ds-cv' );
 			const code = el( 'code', 'ds-tokens__codeline' );
@@ -444,7 +630,7 @@
 				const slug = this.slugOf( row );
 				code.textContent = slug ? kind.vars( slug ) : 'Type a name first';
 			};
-			const placeholder = { colors: 'e.g. Primary', fonts: 'e.g. Heading', sizes: 'e.g. XL', styles: 'e.g. Heading 2' }[ row.list ];
+			const placeholder = { colors: 'e.g. Primary', fonts: 'e.g. Heading', styles: 'e.g. Lead' }[ row.list ];
 			const name = this.textField( row.name, placeholder, ( value ) => {
 				row.name = value;
 				paintCode();
@@ -456,11 +642,9 @@
 			paintCode();
 
 			if ( row.list === 'colors' ) {
-				box.append( this.colorField( row ) );
+				box.append( this.colorField( row ), this.shadesField( row ) );
 			} else if ( row.list === 'fonts' ) {
 				box.append( this.fonts.build( row ) );
-			} else if ( row.list === 'sizes' ) {
-				box.append( this.text.sizeFields( row ) );
 			} else {
 				box.append( this.text.styleFields( row ) );
 			}
@@ -474,6 +658,22 @@
 			remove.addEventListener( 'click', () => this.remove( row ) );
 			box.append( remove );
 
+			return box;
+		}
+
+		// A token made from the scale: what it is, nothing to type (the numbers are in the middle).
+		derivedFields( row ) {
+			const box = el( 'div', 'ds-tok__fields ds-cv' );
+			const code = el( 'code', 'ds-tokens__codeline', this.varsOf( row ) );
+			const css = el( 'code', 'ds-tokens__codeline', row.css );
+
+			box.append( this.fieldRow( '$', 'In SCSS', code ), this.fieldRow( '=', 'CSS', css ) );
+
+			if ( row.min !== undefined ) {
+				box.append( this.fieldRow( '▯', 'Phone → desktop', el( 'span', 'ds-tokens__plain', ds.DesignScale.range( row.min, row.max ) ), 'Grows smoothly from ' + ds.DesignScale.VIEW_MIN + ' to ' + ds.DesignScale.VIEW_MAX + ' px wide.' ) );
+			}
+
+			box.append( el( 'p', 'ds-props__help ds-tokens__stylenote', ( row.help ? row.help + ' ' : '' ) + 'Made from the numbers in the middle: change those to change it.' ) );
 			return box;
 		}
 
@@ -507,14 +707,11 @@
 			return field;
 		}
 
-		colorField( row ) {
-			// The mark is the color itself; clicking it opens the system color picker.
+		// The color mark is the color itself; clicking it opens the system color picker.
+		// Used on the right and on the board's color cards.
+		colorPicker( row, onPick ) {
 			const mark = el( 'label', 'ds-cv__mark ds-tokens__pick' );
 			const picker = el( 'input' );
-			const hex = this.textField( row.color, '#1a1a2e', ( value ) => {
-				row.color = value;
-				sync();
-			} );
 			const sync = () => {
 				mark.style.background = DesignView.isHex( row.color ) ? row.color : '';
 
@@ -527,15 +724,55 @@
 			picker.type = 'color';
 			picker.addEventListener( 'input', () => {
 				row.color = picker.value;
-				hex.value = picker.value;
 				sync();
+				onPick( picker.value );
 				this.changed();
 			} );
 			mark.title = 'Pick a color';
 			mark.append( picker );
 			sync();
 
-			return this.fieldRow( mark, 'Color', hex, '#rgb or #rrggbb. Click the square for a picker.' );
+			return { mark, sync };
+		}
+
+		colorField( row ) {
+			let pick = null;
+			const hex = this.textField( row.color, '#1a1a2e', ( value ) => {
+				row.color = value;
+				pick.sync();
+			} );
+
+			pick = this.colorPicker( row, ( value ) => ( hex.value = value ) );
+
+			return this.fieldRow( pick.mark, 'Color', hex, '#rgb or #rrggbb. Click the square for a picker.' );
+		}
+
+		// The seven shades, small; a click copies one.
+		shadesField( row ) {
+			const strip = el( 'div', 'ds-tokens__shades' );
+			const shades = ds.DesignScale.shades( row.color, this.scale.shades ) || [];
+			const slug = this.slugOf( row );
+
+			shades.forEach( ( hex, i ) => {
+				const chip = el( 'button', 'ds-tokens__shade' );
+				const code = '$color-' + slug + '-' + ds.DesignScale.SHADES[ i ];
+
+				chip.type = 'button';
+				chip.style.background = hex;
+				chip.title = code + '  ' + hex + ' · click to copy the name';
+				chip.addEventListener( 'click', () => DesignView.copy( code ) );
+				strip.append( chip );
+			} );
+
+			return this.fieldRow( '◐', 'Shades', strip, 'Ultra light to ultra dark: $color-' + ( slug || 'x' ) + '-light … -ultra-dark. The ladder is in the middle.' );
+		}
+
+		static copy( text ) {
+			const done = () => ds.Toast.show( 'Copied ' + text, 'ok' );
+
+			if ( navigator.clipboard ) {
+				navigator.clipboard.writeText( text ).then( done, () => ds.Toast.show( 'Could not copy', 'bad' ) );
+			}
 		}
 
 		// Fonts not saved yet: @font-face in Studio, so the board and the list show them.
@@ -551,11 +788,39 @@
 			style.textContent = ds.FontFields.faceCss( this.rows.fonts, this.themeUrl );
 		}
 
+		// ---- Output ----
+
+		outputSide() {
+			const box = el( 'div', 'ds-tokens__out' );
+			const file = ( name, what ) => {
+				const row = el( 'div', 'ds-tokens__file' );
+
+				row.append( el( 'code', '', name ), el( 'span', '', what ) );
+				return row;
+			};
+
+			box.append(
+				el( 'div', 'ds-tokens__listhead', 'What Save writes' ),
+				file( 'styles/_tokens.scss', 'every token, between the desk-design markers (your own lines stay)' ),
+				file( 'theme.json', 'colors, fonts, text and spacing sizes (the block editor\'s pickers)' ),
+				file( 'design.json', 'the scale\'s numbers and the text styles' ),
+				file( 'assets/css/main.css', 'compiled, with the :root variables' ),
+				this.text.typedList()
+			);
+
+			return box;
+		}
+
+		// The generated block for what is on screen now (saved or not), from the server.
+		async preview() {
+			return ds.Api.previewDesign( this.collect() );
+		}
+
 		// ---- Sizes typed into the SCSS ----
 
 		async replaceSize( item, step ) {
 			const ok = window.confirm(
-				'Write $text-' + step.slug + ' (' + ( step.name || step.slug ) + ', ' + ds.TextFields.sizeLabel( step ) + ') instead of font-size: ' + item.value + '?\n\n' +
+				'Write $text-' + step.slug + ' (' + step.name + ', ' + ds.TextFields.sizeLabel( step ) + ') instead of font-size: ' + item.value + '?\n\n' +
 					item.count + ( item.count === 1 ? ' place in ' : ' places in ' ) + item.files.join( ', ' ) + '.\nThe files are saved at once.'
 			);
 
@@ -571,7 +836,7 @@
 				this.typed = result.typed || [];
 				this.usage = result.usage || this.usage;
 				this.setStatus(
-					( result.count ? 'Swapped ' + result.count + ( result.count === 1 ? ' size' : ' sizes' ) + ' for ' + ( step.name || step.slug ) + '.' : 'Nothing to swap.' ) +
+					( result.count ? 'Swapped ' + result.count + ( result.count === 1 ? ' size' : ' sizes' ) + ' for ' + step.name + '.' : 'Nothing to swap.' ) +
 						( result.skipped.length ? ' Left alone (unsaved in the code panes): ' + result.skipped.join( ', ' ) + '.' : '' ) +
 						( result.error ? ' SCSS error: ' + result.error : '' ),
 					Boolean( result.error )
@@ -598,7 +863,6 @@
 					family: row.family || '',
 					faces: row.family ? row.faces.map( ( face ) => ( { file: face.file } ) ) : [],
 				} ) ),
-				sizes: this.rows.sizes.map( ( row ) => ( { slug: slug( row ), name: name( row ), min: row.min, max: row.max } ) ),
 				styles: this.rows.styles.map( ( row ) => ( {
 					slug: slug( row ),
 					name: name( row ),
@@ -609,6 +873,7 @@
 					letterSpacing: row.letterSpacing || '',
 					uppercase: Boolean( row.uppercase ),
 				} ) ),
+				scale: this.scale,
 			};
 		}
 
@@ -628,16 +893,18 @@
 				// (load() finds it by list and code name, and new rows' code names are now saved).
 				const chosen = this.current();
 
-				if ( chosen ) {
+				if ( chosen && ! chosen.derived ) {
 					chosen.slug = this.slugOf( chosen );
 				}
 
+				this.dirty = false;
 				await this.load();
 				this.render();
 				this.setStatus( error ? 'Saved, but SCSS has an error: ' + error : 'Saved', Boolean( error ) );
 				ds.Toast.show( error ? 'Design saved, but the SCSS has an error: ' + error : 'Design saved', error ? 'warn' : 'ok' );
 				this.onSaved();
 			} catch ( error ) {
+				this.dirty = true;
 				this.setStatus( error.message || 'Save failed.', true );
 				ds.Toast.show( 'Design not saved: ' + ( error.message || 'save failed' ), 'bad' );
 			} finally {

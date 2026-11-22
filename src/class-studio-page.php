@@ -110,6 +110,7 @@ class Desk_Studio_Page {
 			'side-panels',
 			'view-screens',
 			'watcher',
+			'design-scale',
 			'font-fields',
 			'text-fields',
 			'design-board',

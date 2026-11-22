@@ -1,15 +1,16 @@
 <?php
 /**
- * The Design view's Text menu: text sizes (a scale of steps) and text styles.
+ * The Design view's Text menu: text sizes and text styles.
  *
- * Sizes: each step has a phone size and a desktop size (px). Equal = a fixed size; different = it
- * grows smoothly between 390 and 1280 px wide (CSS clamp). They live in theme.json fontSizes
- * (so the block editor offers them) and become $text-{step} / var(--text-{step}).
+ * Sizes: the steps xs..2xl come from the text scale (base size and ratio, Desk_Studio_Design_Scale).
+ * They live in theme.json fontSizes (so the block editor offers them) and become
+ * $text-{step} / var(--text-{step}).
  *
  * Styles: a named mix of font, size step, weight, line height, letter spacing and capitals.
  * Each becomes an SCSS mixin (@include text-{name}). Styles named h1..h6 and body are also the
  * site's defaults for those elements (:where(h1) {...}: no specificity, so any part's own SCSS
  * still wins). theme.json has no place for them, so they live in the theme's design.json.
+ * Line height can be a number or "body"/"heading": the scale's line heights ($leading-x).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -18,117 +19,37 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Desk_Studio_Text_Scale {
 
-	const DESIGN_JSON = 'themes/desk-theme/design.json';
-	const VIEW_MIN    = 390;  // px: the phone size applies up to here
-	const VIEW_MAX    = 1280; // px: the desktop size applies from here
-	const ELEMENTS    = array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'body' );
-	const SLUG        = '/^[a-z0-9][a-z0-9-]{0,30}$/';
+	const ELEMENTS = array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'body' );
+	const SLUG     = '/^[a-z0-9][a-z0-9-]{0,30}$/';
+	const LEADING  = array( 'body', 'heading' );
 
-	private function design_file() {
-		return WP_CONTENT_DIR . '/' . self::DESIGN_JSON;
-	}
-
-	// ---- Sizes ----
+	// The standard styles: [slug, name, font role, size, weight, line height, letter spacing].
+	const STANDARD = array(
+		array( 'h1', 'Heading 1', 'heading', '2xl', '700', 'heading', '-0.02' ),
+		array( 'h2', 'Heading 2', 'heading', 'xl', '700', 'heading', '-0.01' ),
+		array( 'body', 'Body', 'body', 'm', '400', 'body', '' ),
+	);
 
 	private static function num( $value, $digits = 4 ) {
 		$out = rtrim( rtrim( number_format( (float) $value, $digits, '.', '' ), '0' ), '.' );
 		return '-0' === $out ? '0' : $out;
 	}
 
-	/** px -> the CSS value: '1rem' or 'clamp(1.25rem, 1.1404rem + 0.4494vw, 1.5rem)'. */
-	public static function size_css( $min, $max ) {
-		$min = (float) $min / 16;
-		$max = (float) $max / 16;
+	/** The standard h1, h2 and body, with the fonts this site has (heading/body, else the first). */
+	public static function standard_styles( $fonts ) {
+		$slugs = array_column( $fonts, 'slug' );
+		$out   = array();
 
-		if ( abs( $max - $min ) < 0.0001 ) {
-			return self::num( $min ) . 'rem';
-		}
-
-		$vmin  = self::VIEW_MIN / 16;
-		$vmax  = self::VIEW_MAX / 16;
-		$slope = ( $max - $min ) / ( $vmax - $vmin );
-		$base  = $min - $slope * $vmin;
-
-		return 'clamp(' . self::num( $min ) . 'rem, ' . self::num( $base ) . 'rem + ' . self::num( $slope * 100 ) . 'vw, ' . self::num( $max ) . 'rem)';
-	}
-
-	/** The reverse: [min px, max px], or null for a value Studio did not write. */
-	public static function parse_size( $css ) {
-		$css = trim( (string) $css );
-
-		if ( preg_match( '/^([\d.]+)rem$/', $css, $m ) ) {
-			return array( round( $m[1] * 16, 2 ), round( $m[1] * 16, 2 ) );
-		}
-
-		if ( preg_match( '/^([\d.]+)px$/', $css, $m ) ) {
-			return array( (float) $m[1], (float) $m[1] );
-		}
-
-		if ( preg_match( '/^clamp\(\s*([\d.]+)rem\s*,.*,\s*([\d.]+)rem\s*\)$/', $css, $m ) ) {
-			return array( round( $m[1] * 16, 2 ), round( $m[2] * 16, 2 ) );
-		}
-
-		return null;
-	}
-
-	/** theme.json fontSizes -> [{slug, name, min, max}] (sizes in px). */
-	public function read_sizes( $theme ) {
-		$out = array();
-
-		foreach ( (array) ( $theme['settings']['typography']['fontSizes'] ?? array() ) as $size ) {
-			$px = self::parse_size( $size['size'] ?? '' );
-
-			if ( $px && isset( $size['slug'] ) ) {
-				$out[] = array(
-					'slug' => (string) $size['slug'],
-					'name' => (string) ( $size['name'] ?? $size['slug'] ),
-					'min'  => $px[0],
-					'max'  => $px[1],
-				);
-			}
-		}
-
-		return $out;
-	}
-
-	/** @return array|WP_Error [{slug, name, min, max, size}] */
-	public function clean_sizes( $sizes ) {
-		if ( ! is_array( $sizes ) ) {
-			return array();
-		}
-
-		$out  = array();
-		$seen = array();
-
-		foreach ( $sizes as $row ) {
-			$slug = isset( $row['slug'] ) ? (string) $row['slug'] : '';
-			$name = isset( $row['name'] ) ? trim( wp_strip_all_tags( (string) $row['name'] ) ) : '';
-			$min  = isset( $row['min'] ) ? (float) $row['min'] : 0;
-			$max  = isset( $row['max'] ) ? (float) $row['max'] : 0;
-
-			if ( ! preg_match( self::SLUG, $slug ) ) {
-				return new WP_Error( 'desk_studio_design', 'Size names for code must be lowercase letters, numbers and dashes.', array( 'status' => 400 ) );
-			}
-
-			if ( $min < 6 || $max < 6 || $min > 400 || $max > 400 ) {
-				return new WP_Error( 'desk_studio_design', 'Size "' . $slug . '": sizes go from 6 to 400 px.', array( 'status' => 400 ) );
-			}
-
-			if ( $min > $max ) {
-				return new WP_Error( 'desk_studio_design', 'Size "' . $slug . '": the phone size is bigger than the desktop size.', array( 'status' => 400 ) );
-			}
-
-			if ( isset( $seen[ $slug ] ) ) {
-				return new WP_Error( 'desk_studio_design', 'Two sizes use the code name "' . $slug . '".', array( 'status' => 400 ) );
-			}
-
-			$seen[ $slug ] = true;
-			$out[]         = array(
-				'slug' => $slug,
-				'name' => '' !== $name ? $name : strtoupper( $slug ),
-				'min'  => round( $min, 2 ),
-				'max'  => round( $max, 2 ),
-				'size' => self::size_css( $min, $max ),
+		foreach ( self::STANDARD as list( $slug, $name, $role, $size, $weight, $line, $spacing ) ) {
+			$out[] = array(
+				'slug'          => $slug,
+				'name'          => $name,
+				'font'          => in_array( $role, $slugs, true ) ? $role : (string) ( $slugs[0] ?? '' ),
+				'size'          => $size,
+				'weight'        => $weight,
+				'lineHeight'    => $line,
+				'letterSpacing' => $spacing,
+				'uppercase'     => false,
 			);
 		}
 
@@ -148,13 +69,6 @@ class Desk_Studio_Text_Scale {
 	}
 
 	// ---- Styles ----
-
-	public function read_styles() {
-		$file = $this->design_file();
-		$data = is_file( $file ) ? json_decode( (string) file_get_contents( $file ), true ) : null;
-
-		return is_array( $data['textStyles'] ?? null ) ? array_values( $data['textStyles'] ) : array();
-	}
 
 	/**
 	 * @param array $styles
@@ -202,8 +116,8 @@ class Desk_Studio_Text_Scale {
 				return new WP_Error( 'desk_studio_design', 'Text style ' . $label . ': weight is 100 to 900.', array( 'status' => 400 ) );
 			}
 
-			if ( '' !== $line && ( ! is_numeric( $line ) || $line < 0.5 || $line > 3 ) ) {
-				return new WP_Error( 'desk_studio_design', 'Text style ' . $label . ': line height is a number from 0.5 to 3, e.g. 1.5.', array( 'status' => 400 ) );
+			if ( '' !== $line && ! in_array( $line, self::LEADING, true ) && ( ! is_numeric( $line ) || $line < 0.5 || $line > 3 ) ) {
+				return new WP_Error( 'desk_studio_design', 'Text style ' . $label . ': line height is body, heading or a number from 0.5 to 3, e.g. 1.5.', array( 'status' => 400 ) );
 			}
 
 			if ( '' !== $spacing && ( ! is_numeric( $spacing ) || $spacing < -0.2 || $spacing > 0.5 ) ) {
@@ -217,7 +131,7 @@ class Desk_Studio_Text_Scale {
 				'font'          => $font,
 				'size'          => $size,
 				'weight'        => $weight,
-				'lineHeight'    => '' === $line ? '' : self::num( $line, 3 ),
+				'lineHeight'    => '' === $line || in_array( $line, self::LEADING, true ) ? $line : self::num( $line, 3 ),
 				'letterSpacing' => '' === $spacing ? '' : self::num( $spacing, 3 ),
 				'uppercase'     => ! empty( $row['uppercase'] ),
 			);
@@ -232,29 +146,12 @@ class Desk_Studio_Text_Scale {
 		return $out;
 	}
 
-	public function write_styles( $styles ) {
-		$file = $this->design_file();
-		$data = is_file( $file ) ? json_decode( (string) file_get_contents( $file ), true ) : array();
-		$data = is_array( $data ) ? $data : array();
-
-		$data['_note']      = 'Written by Studio > Design (text styles). Edit there.';
-		$data['textStyles'] = $styles;
-
-		$json = wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n";
-
-		if ( is_file( $file ) && file_get_contents( $file ) === $json ) {
-			return true;
-		}
-
-		return false !== file_put_contents( $file, $json );
-	}
-
 	// ---- SCSS ----
 
 	/** Lines for the generated block: variables, then mixins. */
 	// A clamp() goes in as text (unquote): Sass would try to add its rem and vw and fail.
 	public function scss_vars( $sizes ) {
-		return array_map( fn( $s ) => '$text-' . $s['slug'] . ': ' . ( 0 === strpos( $s['size'], 'clamp' ) ? 'unquote("' . $s['size'] . '")' : $s['size'] ) . ';', $sizes );
+		return array_map( fn( $s ) => '$text-' . $s['slug'] . ': ' . ( 0 === strpos( $s['size'], 'clamp' ) ? 'unquote("' . $s['size'] . '")' : $s['size'] ) . '; // ' . self::num( $s['min'], 1 ) . ' -> ' . self::num( $s['max'], 1 ) . ' px', $sizes );
 	}
 
 	public function scss_root( $sizes ) {
@@ -277,7 +174,7 @@ class Desk_Studio_Text_Scale {
 		}
 
 		if ( '' !== $style['lineHeight'] ) {
-			$out[] = 'line-height: ' . $style['lineHeight'] . ';';
+			$out[] = 'line-height: ' . ( in_array( $style['lineHeight'], self::LEADING, true ) ? '$leading-' . $style['lineHeight'] : $style['lineHeight'] ) . ';';
 		}
 
 		if ( '' !== $style['letterSpacing'] ) {

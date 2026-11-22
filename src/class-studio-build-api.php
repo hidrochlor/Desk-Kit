@@ -199,7 +199,18 @@ class Desk_Studio_Build_Api {
 			)
 		);
 
-		// Design view: swap a typed size for a step, the font catalogue, one font file.
+		// Design view: the generated tokens for unsaved values (Output), swap a typed size for a
+		// step, the font catalogue, one font file.
+		register_rest_route(
+			Desk_Studio_Files::REST_NAMESPACE,
+			'/design/preview',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'preview_design' ),
+				'permission_callback' => array( 'Desk_Studio_Guard', 'can_use' ),
+			)
+		);
+
 		register_rest_route(
 			Desk_Studio_Files::REST_NAMESPACE,
 			'/design/replace-size',
@@ -445,12 +456,16 @@ class Desk_Studio_Build_Api {
 		);
 	}
 
-	public function get_design() {
-		return $this->design->read();
+	public function get_design( WP_REST_Request $request ) {
+		return $this->design->read( (bool) $request['tidy'] );
 	}
 
 	public function save_design( WP_REST_Request $request ) {
-		return $this->design->save( $request['colors'], $request['fonts'], $request['sizes'], $request['styles'] );
+		return $this->design->save( $request['colors'], $request['fonts'], $request['styles'], $request['scale'] );
+	}
+
+	public function preview_design( WP_REST_Request $request ) {
+		return $this->design->preview( $request['colors'], $request['fonts'], $request['styles'], $request['scale'] );
 	}
 
 	public function replace_size( WP_REST_Request $request ) {

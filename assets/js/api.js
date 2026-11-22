@@ -131,9 +131,12 @@
 		// Compiles SCSS only if a file changed on disk since the last build.
 		compile: () => call( { path: NS + '/compile', method: 'POST' } ),
 
-		design: () => call( { path: NS + '/design' } ),
+		// tidy: also delete font files no saved font uses (only when nothing is unsaved).
+		design: ( tidy = false ) => call( { path: NS + '/design' + ( tidy ? '?tidy=1' : '' ) } ),
 
 		saveDesign: ( data ) => call( { path: NS + '/design', method: 'POST', data } ),
+		// The generated _tokens.scss block for unsaved values (Design > Output).
+		previewDesign: ( data ) => call( { path: NS + '/design/preview', method: 'POST', data } ),
 		replaceSize: ( value, slug, skip ) => call( { path: NS + '/design/replace-size', method: 'POST', data: { value, slug, skip } } ),
 		fontCatalogue: () => call( { path: NS + '/design/fonts' } ),
 		fontFile: ( id, weight, style ) => call( { path: NS + '/design/fonts/get', method: 'POST', data: { id, weight, style } } ),

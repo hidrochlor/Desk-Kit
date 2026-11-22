@@ -4461,6 +4461,599 @@ li.CodeMirror-hint-active {
 	overflow-wrap: anywhere;
 }
 
+/* One menu's board, centred. */
+.ds-board__page {
+	max-width: 1100px;
+	margin: 0 auto;
+}
+
+.ds-tokens__navsep {
+	height: 1px;
+	margin: 8px 6px;
+	background: var(--line);
+}
+
+/* Knobs: the few numbers a menu's tokens are made from (Selected panel look: no boxes,
+   a faint dashed underline, the accent while typing). */
+.ds-knobs {
+	display: grid;
+	grid-template-columns: repeat( auto-fill, minmax( 190px, 1fr ) );
+	gap: 8px;
+	align-items: start;
+	margin-bottom: 12px;
+}
+
+.ds-knob {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	padding: 8px 10px 9px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+}
+
+.ds-knob__label {
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.ds-knob__fields {
+	display: flex;
+	gap: 12px;
+}
+
+.ds-knob__field {
+	display: flex;
+	flex: 1;
+	gap: 5px;
+	align-items: baseline;
+	min-width: 0;
+	border-bottom: 1px dashed rgba( 255, 255, 255, 0.14 );
+	cursor: text;
+}
+
+.ds-knob__field:hover {
+	border-bottom-color: rgba( 255, 255, 255, 0.34 );
+}
+
+.ds-knob__field:focus-within {
+	border-bottom: 1px solid var(--accent);
+}
+
+.ds-knob__field.is-bad {
+	border-bottom: 1px solid var(--danger);
+}
+
+.ds-knob__mark {
+	flex: none;
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.ds .ds-knob__field input {
+	flex: 1;
+	width: 100%;
+	min-width: 0;
+	min-height: 22px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	color: #fff;
+	font: 13px ui-monospace, Consolas, monospace;
+	outline: 0;
+}
+
+.ds-knob__unit {
+	flex: none;
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.ds-knob__help {
+	margin: 2px 0 0;
+	color: var(--muted);
+	font-size: 10.5px;
+	line-height: 1.35;
+}
+
+.ds-knob__dd {
+	width: 100%;
+	min-height: 24px;
+	font-size: 12px;
+}
+
+.ds-knobs__reset {
+	align-self: center;
+	justify-self: start;
+	font-size: 11px;
+}
+
+/* Colors: a card per color, its seven shades, the shade ladder. */
+.ds-ccards {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ds-ccard {
+	padding: 10px 12px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+}
+
+.ds-ccard.is-active {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
+}
+
+.ds-ccard__head {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	margin-bottom: 10px;
+}
+
+.ds-ccard__head .ds-tokens__pick {
+	flex: none;
+	width: 30px;
+	height: 30px;
+	border-radius: 6px;
+}
+
+.ds-ccard__title {
+	flex: 1;
+	min-width: 0;
+}
+
+.ds-ccard__name {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+	align-items: baseline;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.ds-ccard__base {
+	display: flex;
+	flex: none;
+	gap: 8px;
+	align-items: baseline;
+	width: 150px;
+	border-bottom: 1px dashed rgba( 255, 255, 255, 0.14 );
+	cursor: text;
+}
+
+.ds-ccard__base:hover {
+	border-bottom-color: rgba( 255, 255, 255, 0.34 );
+}
+
+.ds-ccard__base:focus-within {
+	border-bottom: 1px solid var(--accent);
+}
+
+.ds-ccard__base.is-bad {
+	border-bottom: 1px solid var(--danger);
+}
+
+.ds-ccard__baselabel {
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.ds .ds-ccard__base input {
+	width: 100%;
+	min-height: 22px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	color: #fff;
+	font: 13px ui-monospace, Consolas, monospace;
+	outline: 0;
+}
+
+.ds-ccard__ladder {
+	display: grid;
+	grid-template-columns: repeat( 7, minmax( 0, 1fr ) );
+	overflow: hidden;
+	border-radius: 7px;
+}
+
+.ds-ccard__ladder > .ds-board__empty {
+	grid-column: 1 / -1;
+}
+
+.ds-ccard__shade {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	align-items: center;
+	justify-content: flex-end;
+	min-width: 0;
+	height: 58px;
+	padding: 0 2px 5px;
+	border: 0;
+	font: inherit;
+	cursor: copy;
+}
+
+.ds-ccard__shade:hover .ds-ccard__short {
+	text-decoration: underline;
+}
+
+.ds-ccard__short {
+	font-size: 10.5px;
+	font-weight: 600;
+}
+
+.ds-ccard__hex {
+	overflow: hidden;
+	max-width: 100%;
+	font: 9.5px ui-monospace, Consolas, monospace;
+	opacity: 0.8;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ds-ccards__add {
+	padding: 10px;
+	border: 1px dashed var(--line);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--muted);
+	font: inherit;
+	cursor: pointer;
+}
+
+.ds-ccards__add:hover {
+	border-color: var(--accent);
+	color: #fff;
+}
+
+/* The open color's shades on the right. */
+.ds-tokens__shades {
+	display: grid;
+	grid-template-columns: repeat( 7, minmax( 0, 1fr ) );
+	overflow: hidden;
+	height: 20px;
+	border-radius: 4px;
+}
+
+.ds-tokens__shade {
+	padding: 0;
+	border: 0;
+	cursor: copy;
+}
+
+.ds-tokens__plain {
+	color: var(--text);
+	font: 11.5px ui-monospace, Consolas, monospace;
+}
+
+/* Row looks for tokens made from the scale. */
+.ds-tok__look.is-bars {
+	place-items: center start;
+	padding-left: 4px;
+	border-color: transparent;
+	background: var(--bg);
+}
+
+.ds-tok__bar {
+	height: 8px;
+	border-radius: 2px;
+	background: var(--accent);
+}
+
+.ds-tok__bar.is-section {
+	background: #5c5ca3;
+}
+
+.ds-tok__look.is-shape {
+	border-color: rgba( 255, 255, 255, 0.22 );
+	background: var(--bg);
+}
+
+.ds-tok__look.is-width {
+	border-width: 0 2px;
+	border-color: var(--accent);
+	border-radius: 0;
+}
+
+.ds-tok__look.is-gutter {
+	border-width: 0 6px;
+	border-color: rgba( 139, 108, 240, 0.45 );
+	border-radius: 0;
+}
+
+.ds-tok__look.is-radius {
+	border-width: 2px 0 0 2px;
+	border-color: var(--accent);
+}
+
+.ds-tok__look.is-shadow,
+.ds-tok__look.is-border,
+.ds-tok__look.is-overlay {
+	border-color: transparent;
+	background-color: #f5f5f5;
+}
+
+.ds-tok__look.is-speed {
+	border-style: dashed;
+}
+
+/* Spacing: one bar per step, real size. */
+.ds-sbars {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.ds-sbar {
+	display: grid;
+	grid-template-columns: 82px auto 64px minmax( 0, 1fr ) auto;
+	gap: 12px;
+	align-items: center;
+	min-height: 34px;
+	padding: 6px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.ds-sbar:hover {
+	border-color: #3d3d46;
+}
+
+.ds-sbar.is-active {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
+}
+
+.ds-sbar__bar {
+	height: 16px;
+	max-width: 560px;
+	border-radius: 3px;
+	background: var(--accent);
+}
+
+.ds-sbar__bar.is-section {
+	background: #5c5ca3;
+}
+
+/* Layout: page widths and side padding. */
+.ds-wd {
+	margin-bottom: 12px;
+}
+
+.ds-wd__wide {
+	position: relative;
+	display: flex;
+	align-items: stretch;
+	justify-content: space-between;
+	height: 120px;
+	border: 1px dashed var(--accent);
+	border-radius: 8px;
+	background: var(--panel);
+	cursor: pointer;
+}
+
+.ds-wd__content {
+	position: relative;
+	margin: 30px auto 10px;
+	border-radius: 5px;
+	background: var(--accent-soft);
+	cursor: pointer;
+}
+
+.ds-wd__gutter {
+	flex: none;
+	background: rgba( 139, 108, 240, 0.3 );
+	cursor: pointer;
+}
+
+.ds-wd__gutter.is-left {
+	border-radius: 7px 0 0 7px;
+}
+
+.ds-wd__gutter.is-right {
+	border-radius: 0 7px 7px 0;
+}
+
+.ds-wd__wide.is-active,
+.ds-wd__content.is-active,
+.ds-wd__gutter.is-active {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+
+.ds-wd__label {
+	position: absolute;
+	top: 6px;
+	left: 50%;
+	color: #cbbcff;
+	font: 11px ui-monospace, Consolas, monospace;
+	white-space: nowrap;
+	transform: translateX( -50% );
+}
+
+/* Corners */
+.ds-radii {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.ds-radii__item {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	align-items: center;
+	min-width: 84px;
+	padding: 10px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+	color: var(--text);
+	font: inherit;
+	cursor: pointer;
+}
+
+.ds-radii__item.is-active {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
+}
+
+.ds-radii__shape {
+	width: 54px;
+	height: 54px;
+	margin-bottom: 4px;
+	background: var(--accent);
+}
+
+/* Effects: drawn on the palette's lightest color, as on the site. */
+.ds-fx {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	margin-bottom: 4px;
+	padding: 18px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+}
+
+.ds-fx__card {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 4px;
+	justify-content: flex-end;
+	min-width: 140px;
+	height: 84px;
+	padding: 10px 12px;
+	border-radius: 10px;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.ds-fx__card.is-active,
+.ds-fx__photo.is-active,
+.ds-fx__try.is-active {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
+
+.ds-fx__card.is-wide {
+	height: 60px;
+}
+
+.ds-fx__code {
+	font: 11px ui-monospace, Consolas, monospace;
+	opacity: 0.7;
+}
+
+.ds-fx__photo {
+	position: relative;
+	flex: 1;
+	height: 110px;
+	overflow: hidden;
+	border-radius: 10px;
+	cursor: pointer;
+}
+
+.ds-fx__layer {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	color: #fff;
+	font-size: 18px;
+	font-weight: 600;
+}
+
+.ds-fx__try {
+	padding: 8px 16px;
+	border: 0;
+	border-radius: 7px;
+	background: var(--accent);
+	color: #fff;
+	font: inherit;
+	cursor: pointer;
+}
+
+.ds-fx__try:hover {
+	box-shadow: 0 8px 18px rgba( 0, 0, 0, 0.45 );
+	transform: translateY( -4px ) scale( 1.04 );
+}
+
+/* Output: the generated block. */
+.ds-out__bar {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.ds-out__file {
+	color: #cbbcff;
+	font: 12px ui-monospace, Consolas, monospace;
+}
+
+.ds-out__code {
+	max-height: none;
+	margin: 8px 0 0;
+	padding: 14px 16px;
+	overflow: auto;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: #0f0f12;
+	color: #cfcfd6;
+	font: 12px/1.6 ui-monospace, Consolas, monospace;
+	white-space: pre;
+	user-select: text;
+}
+
+.ds-out__code.is-error {
+	opacity: 0.45;
+}
+
+.ds-tokens__out {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.ds-tokens__file {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: 6px 8px;
+	border-radius: 6px;
+	background: var(--raised);
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.ds-tokens__file code {
+	color: #cbbcff;
+	font: 11.5px ui-monospace, Consolas, monospace;
+}
+
 /* ---- Deploy: the panel on the cloud icon, and Settings > Deploy ---- */
 
 .ds-deploy {
