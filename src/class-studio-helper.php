@@ -141,14 +141,17 @@ class Desk_Studio_Helper {
 	/** Runs helper/run-hidden.cmd hidden, independent of this PHP process. */
 	private function launch( $node ) {
 
-		// PowerShell sees: Start-Process -FilePath '<run-hidden.cmd>' -ArgumentList '"<node.exe>"' ...
+		// PowerShell sees: Start-Process -FilePath '<run-hidden.cmd>' -ArgumentList '"<node.exe>" "<wp-content>"' ...
 		// (\" becomes " when powershell.exe reads its command line; paths may contain spaces).
+		// The site's wp-content comes from WordPress, so the helper works when Studio is a
+		// junction to a shared folder (walking up from the helper would land in that folder).
 		$windows = static fn( $path ) => str_replace( '/', '\\', $path );
 		$command = sprintf(
-			'"%s" -NoProfile -NonInteractive -WindowStyle Hidden -Command "Start-Process -FilePath \'%s\' -ArgumentList \'\\"%s\\"\' -WorkingDirectory \'%s\' -WindowStyle Hidden"',
+			'"%s" -NoProfile -NonInteractive -WindowStyle Hidden -Command "Start-Process -FilePath \'%s\' -ArgumentList \'\\"%s\\" \\"%s\\"\' -WorkingDirectory \'%s\' -WindowStyle Hidden"',
 			$this->powershell(),
 			$windows( $this->dir() . 'run-hidden.cmd' ),
 			$windows( $node ),
+			$windows( untrailingslashit( WP_CONTENT_DIR ) ),
 			$windows( rtrim( $this->dir(), '/' ) )
 		);
 

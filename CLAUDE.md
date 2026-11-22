@@ -168,7 +168,7 @@ Helper (`helper/server.js`): Node, node-pty, ws, 127.0.0.1:7681, token + .local 
 - Header and footer builder settings; header and footer selectable on the canvas.
 - Google Fonts loading.
 - Repeat the live-site deploy, with a backup first.
-- Second site: move Studio to a shared folder and junction it into each site's plugins folder. First make WordPress pass the site's `wp-content` path to the helper; `WORKDIR` in `helper/server.js` walks up from its own folder, which breaks through a junction.
+- Second site: move Studio to a shared folder and junction it into each site's plugins folder (plan: desk-kit). Done: `Desk_Studio_Helper::launch` passes `WP_CONTENT_DIR` to `run-hidden.cmd`, which sets `DESK_CWD` for `server.js` (walking up from its own folder would land in the shared folder).
 
 ## How to work with Victor
 - Direct and terse. Explain a situation in plain words before asking him to decide.
