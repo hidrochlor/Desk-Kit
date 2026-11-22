@@ -130,6 +130,15 @@ The Design icon on the left (palette) is the site's design system: the colours, 
 - **Save** (or Ctrl+S while the view is open) writes `theme.json`, `design.json` (text styles) and the generated block in `styles/_tokens.scss` (your own lines there are kept), deletes font files no font uses any more, and reloads the canvas.
 - Changes you have not saved stay while you close the view and come back. **Remove** takes a token out on the next Save; if your styles still use it, Studio asks first, because those styles would stop compiling.
 
+## Artefacts: search
+
+The Artefacts icon (folder, bottom of the rail) shows the theme's files. The box at the top searches them.
+
+- **File names:** the tree shrinks to the files whose name holds what you type, with their folders open. Type a `/` to match the path instead (`parts/`). Clear the box (× or Esc) and the folders you had open come back.
+- **Inside the files:** from two letters on, the lines that hold the text list under the tree, file by file, with the line number. Click a line to open the file there. A file shows up to 20 lines (the number beside it counts them all).
+- **Classes:** search `hero__title` (with or without the dot) and you get the element in `hero.html` and its rule in `_hero.scss`, even though the SCSS writes it as `&__title`. That is where a class is used and where it is styled, in one search.
+- It searches the saved files: unsaved edits in the panes are not seen until Ctrl+S.
+
 ## Settings > Site
 
 Switches for the site itself. They are saved in `plugins/desk-runtime/settings.json`, so they reach the live site with the next deploy.

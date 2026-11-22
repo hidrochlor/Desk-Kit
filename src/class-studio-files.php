@@ -87,6 +87,23 @@ class Desk_Studio_Files {
 			)
 		);
 
+		// Artefacts search: the lines of the tree's files that hold the text.
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/files/search',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'search' ),
+				'permission_callback' => array( $this, 'can_use' ),
+				'args'                => array(
+					'q' => array(
+						'required' => true,
+						'type'     => 'string',
+					),
+				),
+			)
+		);
+
 		register_rest_route(
 			self::REST_NAMESPACE,
 			'/mtimes',
@@ -135,6 +152,146 @@ class Desk_Studio_Files {
 		}
 
 		return $tree;
+	}
+
+	const SEARCH_PER_FILE = 20;
+	const SEARCH_TOTAL    = 300;
+
+	/**
+	 * Every line holding the text (ignoring case) in the files the tree shows (files on disk:
+	 * unsaved changes are not seen). { files: [ {path, count, hits: [{line, text, at, len}]} ], more }.
+	 * at/len = the match inside text. A file lists at most 20 lines (count has them all); the
+	 * whole search stops at 300.
+	 * A class (`hero__title`, `.hero__title`) also finds `&__title` in SCSS files that style `.hero`.
+	 * HTML lines that only hold hidden block markers are skipped (the editor hides them).
+	 */
+	public function search( WP_REST_Request $request ) {
+		$query = trim( (string) $request['q'] );
+		$out   = array();
+		$total = 0;
+		$more  = false;
+
+		if ( strlen( $query ) < 2 ) {
+			return array(
+				'files' => $out,
+				'more'  => $more,
+			);
+		}
+
+		// ".hero__title" means the class: find it without the dot (HTML has no dot).
+		$needle = preg_match( '/^\.-?[A-Za-z_][\w-]*$/', $query ) ? substr( $query, 1 ) : $query;
+		$bem    = preg_match( '/^(-?[A-Za-z_][\w-]*?)((?:__|--)[\w-]+)$/', $needle, $m ) ? $m : null;
+
+		foreach ( $this->tree_files( $this->get_tree() ) as $rel ) {
+			$real = $this->resolve( $rel );
+
+			if ( ! $real || filesize( $real ) > self::MAX_BYTES ) {
+				continue;
+			}
+
+			$text   = (string) file_get_contents( $real );
+			$ext    = $this->extension( $rel );
+			$nested = null;
+
+			if ( $bem && 'scss' === $ext && preg_match( '/\.' . preg_quote( $bem[1], '/' ) . '(?![\w-])/i', $text ) ) {
+				$nested = '/&' . preg_quote( $bem[2], '/' ) . '(?![\w-])/i';
+			}
+
+			$hits  = array();
+			$count = 0;
+
+			foreach ( preg_split( '/\r\n|\n/', $text ) as $i => $line ) {
+				$found = self::find( $line, $needle, $nested );
+
+				if ( ! $found || ( 'html' === $ext && self::hidden_line( $line ) ) ) {
+					continue;
+				}
+
+				++$count;
+
+				if ( count( $hits ) < self::SEARCH_PER_FILE && $total < self::SEARCH_TOTAL ) {
+					$hits[] = array_merge( array( 'line' => $i + 1 ), self::snippet( $line, $found[0], $found[1] ) );
+					++$total;
+				}
+			}
+
+			if ( $count ) {
+				$out[] = array(
+					'path'  => $rel,
+					'count' => $count,
+					'hits'  => $hits,
+				);
+			}
+
+			if ( $total >= self::SEARCH_TOTAL ) {
+				$more = true;
+				break;
+			}
+		}
+
+		return array(
+			'files' => $out,
+			'more'  => $more,
+		);
+	}
+
+	// [at, length] of the match in the line (characters), or null.
+	private static function find( $line, $needle, $nested ) {
+		$at = stripos( $line, $needle );
+
+		if ( false !== $at ) {
+			return array( mb_strlen( substr( $line, 0, $at ) ), mb_strlen( $needle ) );
+		}
+
+		if ( $nested && preg_match( $nested, $line, $m, PREG_OFFSET_CAPTURE ) ) {
+			return array( mb_strlen( substr( $line, 0, $m[0][1] ) ), mb_strlen( $m[0][0] ) );
+		}
+
+		return null;
+	}
+
+	// A line with nothing but opening/closing block markers: the editor hides it. A self-closing
+	// block (`<!-- wp:post-title {...} /-->`) shows as a label, so it counts.
+	private static function hidden_line( $line ) {
+		if ( false !== strpos( $line, '/-->' ) ) {
+			return false;
+		}
+
+		return false !== strpos( $line, '<!--' ) && '' === trim( preg_replace( '/<!--\s+\/?wp:.*?-->/', '', $line ) );
+	}
+
+	private function tree_files( $nodes ) {
+		$out = array();
+
+		foreach ( $nodes as $node ) {
+			if ( 'file' === $node['type'] ) {
+				$out[] = $node['path'];
+			} else {
+				$out = array_merge( $out, $this->tree_files( $node['children'] ) );
+			}
+		}
+
+		return $out;
+	}
+
+	// {text, at, len}: the line without its indent; a long one is cut around the match.
+	private static function snippet( $line, $at, $len ) {
+		$lead = mb_strlen( $line ) - mb_strlen( ltrim( $line ) );
+		$line = ltrim( $line );
+		$at  -= $lead;
+
+		if ( mb_strlen( $line ) > 100 ) {
+			$from = max( 0, $at - 30 );
+			$cut  = ( $from > 0 ? '…' : '' ) . mb_substr( $line, $from, 100 ) . ( $from + 100 < mb_strlen( $line ) ? '…' : '' );
+			$at   = $at - $from + ( $from > 0 ? 1 : 0 );
+			$line = $cut;
+		}
+
+		return array(
+			'text' => $line,
+			'at'   => $at,
+			'len'  => $len,
+		);
 	}
 
 	public function read_file( WP_REST_Request $request ) {

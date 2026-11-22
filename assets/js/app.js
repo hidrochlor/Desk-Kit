@@ -90,7 +90,11 @@
 			this.templateView = new ds.FileView( view( 'templates' ), this.config.editors, onSaved );
 			this.fileView = new ds.FileView( view( 'artefacts' ), this.config.editors, onSaved );
 
-			this.tree = new ds.FileTree( root.querySelector( '#ds-tree' ), ( path ) => this.openFile( path ) );
+			this.tree = new ds.FileTree(
+				root.querySelector( '#ds-tree' ),
+				( path ) => this.openFile( path ),
+				( path, line ) => this.openFile( path, line )
+			);
 			this.parts = new ds.PartStore();
 
 			// Components: build once, insert copies, each with its own values.
@@ -808,9 +812,14 @@
 			}
 		}
 
-		async openFile( path ) {
+		// Artefacts: a file from the tree, or a search hit (line: go to it and select it).
+		async openFile( path, line = 0 ) {
 			if ( await this.fileView.show( [ { label: path.split( '/' ).pop(), path } ] ) ) {
 				this.tree.setActive( path );
+
+				if ( line ) {
+					this.fileView.goToLine( line );
+				}
 			}
 		}
 

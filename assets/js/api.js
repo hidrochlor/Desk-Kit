@@ -37,6 +37,9 @@
 	ds.Api = {
 		tree: () => call( { path: NS + '/tree' } ),
 
+		// Artefacts search: { files: [ {path, count, hits: [{line, text}]} ], more }.
+		searchFiles: ( q ) => call( { path: NS + '/files/search?q=' + encodeURIComponent( q ) } ),
+
 		readFile: ( path ) => call( { path: NS + '/file?path=' + encodeURIComponent( path ) } ),
 
 		writeFile: ( path, content, mtime ) =>

@@ -75,6 +75,17 @@
 		refresh() {
 			this.pane.refresh();
 		}
+
+		// Scrolls to a line and selects it (an Artefacts search hit). The keyboard stays where it is.
+		goToLine( line ) {
+			const cm = this.pane.cm;
+
+			this.pane.goToLine( line, false );
+
+			if ( cm && line > 0 && line <= cm.lineCount() ) {
+				cm.setSelection( { line: line - 1, ch: 0 }, { line: line - 1, ch: cm.getLine( line - 1 ).length } );
+			}
+		}
 	}
 
 	ds.FileView = FileView;
