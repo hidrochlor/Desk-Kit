@@ -180,8 +180,10 @@
 			this.componentPanel.render();
 			await this.postTypes(); // a new loop needs them straight away
 
-			// Start on the home template so the Structure panel has something to show.
-			const home = this.templates.find( 'index' ) || this.templates.items[ 0 ];
+			// Start on the template open last time (a reload keeps you on, say, the Cars archive),
+			// else the home template, so the Structure panel has something to show.
+			const last = this.layout.get( 'template', '' );
+			const home = ( last && this.templates.find( last ) ) || this.templates.find( 'index' ) || this.templates.items[ 0 ];
 
 			// The bottom panes stay empty until something is clicked (the template alone is only hidden markers).
 			if ( home ) {
@@ -270,6 +272,7 @@
 
 			this.canvas.navigate( template.preview );
 			this.page = template;
+			this.layout.set( 'template', template.slug );
 			this.componentPanel.setEditing( '' );
 			this.structure.setTemplate( text, template.title, '' );
 			return true;
@@ -1071,18 +1074,6 @@
 					showTab( 'deploy' );
 				},
 			} );
-			modal.addEventListener( 'pointerdown', ( event ) => {
-				if ( event.target === modal ) {
-					closeSettings();
-				}
-			} );
-			document.addEventListener( 'keydown', ( event ) => {
-				if ( event.key === 'Escape' && ! modal.hidden ) {
-					event.preventDefault();
-					closeSettings();
-				}
-			} );
-
 		}
 	}
 

@@ -54,6 +54,7 @@ class Desk_Studio_Deploy {
 	private $content;
 	private $branch;
 	private $labels = array();
+	private $used   = array(); // uploads/... the theme and content use (sent even with Uploads off)
 
 	public function __construct( Desk_Studio_Git $git, Desk_Studio_Compiler $compiler, Desk_Studio_Content_Export $content ) {
 		$this->git      = $git;
@@ -420,8 +421,9 @@ class Desk_Studio_Deploy {
 			return $sends['runtime'];
 		}
 
+		// Uploads off: only the images the theme and content use go (a server never shows a broken one).
 		if ( 0 === strpos( $path, 'uploads/' ) ) {
-			return 'D' === $state || $sends['uploads'];
+			return 'D' === $state || $sends['uploads'] || isset( $this->used[ $path ] );
 		}
 
 		if ( preg_match( '#^desk-content/([^/]+)/#', $path, $match ) ) {
@@ -450,6 +452,7 @@ class Desk_Studio_Deploy {
 				'items' => $sends['items'],
 			)
 		);
+		$this->used   = $sends['uploads'] ? array() : array_flip( ( new Desk_Studio_Used_Uploads() )->paths( $sends ) );
 	}
 
 	private function group_of( $path ) {

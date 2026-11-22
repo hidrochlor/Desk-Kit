@@ -16,7 +16,7 @@ A visual website builder that runs inside WordPress on your own laptop. It write
 
 ## 3. Two places, two jobs
 
-**Your laptop (Local):** Studio plugin, Runtime plugin and the theme. This is the workshop. It has the editors, canvas, Claude terminal and Deploy button. The Studio plugin never goes online.
+**Your laptop (Local):** Studio plugin, Runtime plugin and the theme. This is the workshop. It has the editors, canvas, Claude terminal and Deploy button. The Studio pmaklugin never goes online.
 
 **Hostinger (live site):** the theme, the Runtime plugin and the laptop's uploads. Uploads made on the server must stay untouched; Phase 0 tests this. It receives files, never sends anything back.
 

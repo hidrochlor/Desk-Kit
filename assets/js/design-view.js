@@ -635,9 +635,11 @@
 				await this.load();
 				this.render();
 				this.setStatus( error ? 'Saved, but SCSS has an error: ' + error : 'Saved', Boolean( error ) );
+				ds.Toast.show( error ? 'Design saved, but the SCSS has an error: ' + error : 'Design saved', error ? 'warn' : 'ok' );
 				this.onSaved();
 			} catch ( error ) {
 				this.setStatus( error.message || 'Save failed.', true );
+				ds.Toast.show( 'Design not saved: ' + ( error.message || 'save failed' ), 'bad' );
 			} finally {
 				this.saving = false;
 			}

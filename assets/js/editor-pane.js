@@ -11,9 +11,26 @@
 		// Called with true/false when any pane gains or loses unsaved changes (the save icon).
 		static onChanges = () => {};
 
-		// The save button in the canvas bar. Ctrl+S does the same: every changed file saves.
-		static saveAll() {
-			return Promise.all( EditorPane.all.map( ( pane ) => pane.save() ) );
+		// The save button in the canvas bar. Ctrl+S does the same: every changed file saves, then one
+		// notice says what happened (Victor: a save should be seen).
+		static async saveAll() {
+			const results = await Promise.all( EditorPane.all.map( ( pane ) => pane.save() ) );
+			const saved = results.flatMap( ( result ) => result.saved );
+			const failed = results.flatMap( ( result ) => result.failed );
+			const scss = results.map( ( result ) => result.scssError ).find( Boolean );
+			const name = ( path ) => path.split( '/' ).pop();
+			const list = ( paths ) => paths.slice( 0, 3 ).map( name ).join( ', ' ) + ( paths.length > 3 ? ' +' + ( paths.length - 3 ) : '' );
+
+			// Victor: just "Saved" with the tick; the names show on hover.
+			if ( failed.length ) {
+				ds.Toast.show( 'Not saved: ' + failed.map( ( item ) => name( item.path ) + ' (' + item.message + ')' ).join( '; ' ), 'bad' );
+			} else if ( scss ) {
+				ds.Toast.show( 'Saved, but the SCSS has an error: ' + scss, 'warn' );
+			} else {
+				ds.Toast.show( 'Saved', 'ok', 1800, saved.length ? list( saved ) : 'Nothing had changed' );
+			}
+
+			return results;
 		}
 
 		// Called with a file's path on every edit, and when a buffer is dropped (live preview).
@@ -96,12 +113,25 @@
 			this.markers = null;
 			this.loading = false;
 
-			document.addEventListener( 'keydown', ( event ) => {
-				if ( ( event.ctrlKey || event.metaKey ) && event.key.toLowerCase() === 's' ) {
-					event.preventDefault();
-					this.save();
-				}
-			} );
+			// One Ctrl+S for all panes (bound once), so one notice covers the whole save. Caught on the
+			// window in the capture phase: it runs before any panel, editor or field sees the key, so
+			// nothing can swallow it (it only worked from the canvas, which forwards the key).
+			if ( ! EditorPane.keyBound ) {
+				EditorPane.keyBound = true;
+				window.addEventListener(
+					'keydown',
+					( event ) => {
+						if ( ( event.ctrlKey || event.metaKey ) && ! event.altKey && ( event.code === 'KeyS' || event.key.toLowerCase() === 's' ) ) {
+							event.preventDefault();
+
+							if ( ! event.repeat ) {
+								EditorPane.saveAll();
+							}
+						}
+					},
+					true
+				);
+			}
 		}
 
 		get dirty() {
@@ -400,12 +430,26 @@
 		}
 
 		// Saves every changed file in this pane.
+		// Saves this pane's changed files. { saved: [paths], failed: [ { path, message } ], scssError }
 		async save() {
 			const paths = [ ...this.buffers.keys() ].filter( ( path ) => this.buffers.get( path ).dirty );
+			const result = { saved: [], failed: [], scssError: '' };
 
 			for ( const path of paths ) {
-				await this.saveFile( path );
+				const outcome = await this.saveFile( path );
+
+				if ( outcome === true ) {
+					result.saved.push( path );
+
+					if ( this.lastCompileError ) {
+						result.scssError = this.lastCompileError;
+					}
+				} else {
+					result.failed.push( { path, message: this.lastSaveError || 'save failed' } );
+				}
 			}
+
+			return result;
 		}
 
 		// Saves one file (when it has changes). Returns false if saving failed.
@@ -424,6 +468,7 @@
 
 				buffer.mtime = result.mtime;
 				buffer.dirty = false;
+				this.lastCompileError = result.compile && result.compile.error ? result.compile.error : '';
 				this.showDirty();
 				this.reportCompile( result.compile, 'Saved' );
 				window.setTimeout( () => {
@@ -434,7 +479,8 @@
 				this.onSaved( path, result.compile );
 				return true;
 			} catch ( error ) {
-				this.setStatus( error.message || 'Save failed.', true );
+				this.lastSaveError = error.message || 'Save failed.';
+				this.setStatus( this.lastSaveError, true );
 				return false;
 			}
 		}

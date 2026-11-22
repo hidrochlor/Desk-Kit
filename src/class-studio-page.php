@@ -76,6 +76,7 @@ class Desk_Studio_Page {
 		$files = array(
 			'api',
 			'dots',
+			'toast',
 			'layout',
 			'block-parser',
 			'block-sync',
@@ -261,10 +262,12 @@ class Desk_Studio_Page {
 					<?php endforeach; ?>
 				</section>
 				<div class="ds-canvasbar">
-					<div class="ds-seg" id="ds-viewports">
-						<button type="button" class="ds-iconbtn is-active" data-width="" title="Desktop"><?php echo $icons['desktop']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-						<button type="button" class="ds-iconbtn" data-width="768" title="Tablet 768"><?php echo $icons['tablet']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
-						<button type="button" class="ds-iconbtn" data-width="390" title="Phone 390"><?php echo $icons['phone']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+					<div class="ds-canvasbar__start">
+						<div class="ds-seg" id="ds-viewports">
+							<button type="button" class="ds-iconbtn is-active" data-width="" title="Desktop"><?php echo $icons['desktop']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+							<button type="button" class="ds-iconbtn" data-width="768" title="Tablet 768"><?php echo $icons['tablet']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+							<button type="button" class="ds-iconbtn" data-width="390" title="Phone 390"><?php echo $icons['phone']; // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+						</div>
 					</div>
 					<div class="ds-seg" id="ds-inserts">
 						<?php foreach ( array( 'section', 'div', 'heading', 'paragraph', 'image', 'link', 'loop' ) as $insert ) : ?>
@@ -407,7 +410,7 @@ class Desk_Studio_Page {
 									<label><span><strong>Pages</strong> their text, as written here</span><input type="checkbox" data-send="pages"></label>
 									<label><span><strong>Posts</strong> blog posts written here</span><input type="checkbox" data-send="posts"></label>
 									<label><span><strong>Content hub items</strong> cars, properties… with their fields</span><input type="checkbox" data-send="items"></label>
-									<label><span><strong>Uploads</strong> image files added here (theme and item images need them on the server)</span><input type="checkbox" data-send="uploads"></label>
+									<label><span><strong>All uploads</strong> every image file added here. Off: only the images your theme and content use go</span><input type="checkbox" data-send="uploads"></label>
 									<div><span>Studio plugin</span><span class="ds-deploy__pill">never sent</span></div>
 								</div>
 								<p class="ds-design__help">Pages, posts and items travel as files in <code>desk-content/</code>; Runtime on the server reads them in after the deploy. Only what was made here is updated there: blog posts, comments and form entries made on the server are never touched, and nothing is deleted. Something switched off waits here until you switch it on.</p>

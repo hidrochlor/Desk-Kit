@@ -825,7 +825,11 @@ li.CodeMirror-hint-active {
 	gap: 4px;
 }
 
-.ds-canvasbar > #ds-viewports {
+/* Screen sizes at the bar's start. */
+.ds-canvasbar__start {
+	display: flex;
+	align-items: center;
+	gap: 6px;
 	justify-self: start;
 }
 
@@ -5160,4 +5164,72 @@ li.CodeMirror-hint-active {
 
 .ds-dset__sends + .ds-design__help {
 	margin-top: 8px;
+}
+
+/* The save notice (ds.Toast): at the right, well above the canvas bar's reload / save / deploy
+   icons (ds.Toast.place sets right and bottom). Quiet: muted text, a faint purple tick, a rounded
+   rectangle; it slides in from the right and fades out to the right. */
+.ds-toast {
+	position: fixed;
+	right: 16px;
+	bottom: 60px;
+	z-index: 100;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	max-width: min( 520px, calc( 100vw - 40px ) );
+	padding: 10px 16px 10px 12px;
+	border: 1px solid rgba( 255, 255, 255, 0.06 );
+	border-radius: 8px;
+	background: rgba( 37, 37, 43, 0.92 );
+	box-shadow: 0 8px 24px rgba( 0, 0, 0, 0.35 );
+	color: #a9a9b3;
+	font-size: 12px;
+	opacity: 0;
+	pointer-events: none;
+	transform: translateX( 16px );
+	transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.ds-toast.is-on {
+	opacity: 1;
+	pointer-events: auto;
+	transform: translateX( 0 );
+}
+
+.ds-toast__mark {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 4px;
+	background: rgba( 139, 108, 240, 0.22 );
+	color: #b6a3f5;
+	font-size: 10px;
+	font-weight: 700;
+}
+
+.ds-toast__mark svg {
+	width: 11px;
+	height: 11px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 3;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.ds-toast.is-warn .ds-toast__mark {
+	background: rgba( 233, 180, 90, 0.22 );
+	color: #e9c27c;
+}
+
+.ds-toast.is-bad {
+	border-color: rgba( 239, 106, 126, 0.5 );
+}
+
+.ds-toast.is-bad .ds-toast__mark {
+	background: rgba( 239, 106, 126, 0.22 );
+	color: #ff9aa2;
 }

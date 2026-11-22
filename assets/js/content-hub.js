@@ -78,9 +78,18 @@
 				return;
 			}
 
-			// Opening the view: Media starts with no image selected.
-			if ( this.tab === 'media' && ! this.media.choosing ) {
-				this.media.reset();
+			// Opening the view on Media: no image selected, and the list read again, so "Used on" is
+			// current (an image swapped on the page since must not stay locked as used).
+			if ( this.tab === 'media' ) {
+				if ( ! this.media.choosing ) {
+					this.media.reset();
+				}
+
+				try {
+					await this.media.load();
+				} catch ( error ) {
+					// The list on show stays.
+				}
 			}
 
 			if ( ! this.find( this.current ) ) {
