@@ -31,5 +31,5 @@ Agreed with Victor, 22 Nov 2026. Replaces the first draft (which used a `staging
 
 ## Still to test on Hostinger
 - Same repo on two Hostinger websites (main and live).
-- A file deleted locally is NOT deleted on the server (tested 22 Nov 2026 on a temp site: Hostinger copies, never deletes). Fixed by Runtime 0.14 Desk_Deploy_Cleanup with the file list in deploy.json.
+- A file deleted locally is NOT deleted on the server (tested 22 Nov 2026 on a temp site: Hostinger copies, never deletes). Fixed by Runtime 0.14 Desk_Deploy_Cleanup with the file list in deploy.json; checked on the temp site the same day (both test files 404 after one deploy and one page view, theme and runtime intact).
 - Never upload media in live wp-admin (an untracked file with the same name blocks a pull).
