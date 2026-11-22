@@ -29,7 +29,11 @@ Agreed with Victor, 22 Nov 2026. Replaces the first draft (which used a `staging
 | 5 | Studio "Set up this site": write the standard design (theme-starter has no design.json; save Design's defaults to theme.json, design.json, _tokens.scss) and compile main.css (the starter has none); git init, GitHub repo via token in `%USERPROFILE%\.desk`, push main. Also: helper on port 7681 is shared; Studio must check the running helper serves THIS site's folder and restart it if not | done |
 | 6 | Runtime version shown + "Update runtime from kit" (one commit) | done (Settings > Site) |
 
-## Still to test on Hostinger
-- Same repo on two Hostinger websites (main and live).
-- A file deleted locally is NOT deleted on the server (tested 22 Nov 2026 on a temp site: Hostinger copies, never deletes). Fixed by Runtime 0.14 Desk_Deploy_Cleanup with the file list in deploy.json; checked on the temp site the same day (both test files 404 after one deploy and one page view, theme and runtime intact).
-- Never upload media in live wp-admin (an untracked file with the same name blocks a pull).
+## Hostinger checks (22 Nov 2026, test repo newdesktest, two temp sites)
+- One repo, two websites: works. Staging follows `main`, live follows `live`; live changed only on Promote. A connection into a non-empty wp-content was accepted.
+- Speed: a push reaches the server in about 20 s (auto-deployment).
+- A file deleted from the repo is NOT deleted on the server (Hostinger copies, never deletes). Fixed: Runtime 0.14 `Desk_Deploy_Cleanup` with the file list in deploy.json; checked (both test files 404 after one deploy and one page view, theme and runtime intact).
+- An upload made ON THE SERVER, then a deploy bringing a file of the same name into the same folder (`uploads/2026/11`, new to the repo in that push): the server's file was replaced by the repo's, AND every other file WordPress had made there for that upload (full WebP and all sizes, not in the repo) was deleted. The Media entry stays and points at missing files. Best guess: Hostinger replaces a folder that is new in the repo as a whole, and only adds to folders it knew.
+  - Rule: never upload media on staging or live; upload on the laptop and deploy.
+  - Parked (needed before clients upload on live): Studio deploys its images into a folder of its own (e.g. `uploads/desk/...`) so a deploy never writes into the folders WordPress uses on the server. Touches Runtime (Image_Addresses, Content_Import) and Deploy/Used_Uploads.
+- Hostinger's CDN (hcdn) serves JPEGs resized and recompressed (1920x1200 36 KB file came back 1600x1000 9.9 KB). Not a problem, but explains odd sizes when checking.
